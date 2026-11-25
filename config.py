@@ -21,6 +21,7 @@ TECHNICIAN_USERS = _parse_int_list(
     os.getenv("TECHNICIAN_USERS", str(ADMIN_MESSAGE) if ADMIN_MESSAGE else "")
 )
 BOT_KEY = os.getenv("BOT_KEY", "kalisto").strip() or "kalisto"
+MINIAPP_URL = os.getenv("MINIAPP_URL", "").strip()
 DATABASE_BACKEND = os.getenv("DATABASE_BACKEND", "sqlite").strip().lower()
 TICKETING_DB_HOST = os.getenv("TICKETING_DB_HOST", "127.0.0.1").strip()
 TICKETING_DB_PORT = int(os.getenv("TICKETING_DB_PORT", "55432"))

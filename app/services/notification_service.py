@@ -1,9 +1,9 @@
 import logging
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.domain import TICKET_TYPE_DESTINATION, TicketRecord
+from app.miniapp_navigation import miniapp_keyboard
 from app.settings import Settings
 from app.views.helpers import html
 
@@ -28,10 +28,10 @@ class NotificationService:
         )
         if ticket.latest_comment:
             text += f"\n\n<b>Внутренняя пометка:</b>\n{html(ticket.latest_comment)}"
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="Открыть задачу", callback_data=f"ticket_{ticket.ticket_id}")],
-            [InlineKeyboardButton(text="🤘 Все задачи", callback_data="admin_panel")],
-        ])
+        keyboard = await miniapp_keyboard(
+            self._bot, self._settings, self._settings.admin_message,
+            ticket_id=ticket.ticket_id,
+        )
         try:
             await self._bot.send_message(
                 self._settings.admin_message,
@@ -54,20 +54,11 @@ class NotificationService:
         text = (
             f"🎉 Задача <code>#{ticket.public_number}</code> выполнена!\n"
             "\n"
-            f"<b>Ответ исполнителя:</b> {html(latest_comment)}\n\n"
             "<em>Пожалуйста, проверьте корректность исполнения задачи.</em>"
         )
-        user_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="↩️ Вернуть в работу", callback_data=f"reopen_{ticket.ticket_id}")],
-            [
-                InlineKeyboardButton(text="☑️ История задач", callback_data="my_ticket_history"),
-                InlineKeyboardButton(text="🧑‍💻 Главное меню", callback_data="main_menu"),
-            ],
-        ])
-        technician_keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="↩️ Вернуть в работу", callback_data=f"reopen_{ticket.ticket_id}")],
-            [InlineKeyboardButton(text="🤘 Все задачи", callback_data="admin_panel")],
-        ])
+        user_keyboard = await miniapp_keyboard(
+            self._bot, self._settings, ticket.owner_id, ticket_id=ticket.ticket_id,
+        )
         try:
             await self._bot.send_message(
                 ticket.owner_id,
@@ -81,6 +72,9 @@ class NotificationService:
                 ticket.ticket_id,
             )
         if actor_id != ticket.owner_id:
+            technician_keyboard = await miniapp_keyboard(
+                self._bot, self._settings, actor_id, ticket_id=ticket.ticket_id,
+            )
             try:
                 await self._bot.send_message(
                     actor_id,
@@ -101,21 +95,18 @@ class NotificationService:
                 f"↩️ Пользователь вернул задачу "
                 f"<code>#{ticket.public_number}</code> в работу."
             )
-            callback = f"ticket_{ticket.ticket_id}"
-            button_text = "Открыть задачу"
         else:
             recipient = ticket.owner_id
             text = f"↩️ Задача <code>#{ticket.public_number}</code> возвращена в работу."
-            callback = "my_ticket"
-            button_text = "📥 Мои задачи"
 
+        keyboard = await miniapp_keyboard(
+            self._bot, self._settings, recipient, ticket_id=ticket.ticket_id,
+        )
         try:
             await self._bot.send_message(
                 recipient,
                 text,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text=button_text, callback_data=callback)]
-                ]),
+                reply_markup=keyboard,
                 parse_mode="HTML",
             )
         except Exception:
@@ -132,11 +123,9 @@ class NotificationService:
     ) -> None:
         if actor_id == ticket.owner_id:
             recipient = ticket.assigned_to or self._settings.admin_message
-            callback = f"ticket_{ticket.ticket_id}"
             sender = "Клиент"
         else:
             recipient = ticket.owner_id
-            callback = f"user_ticket_{ticket.ticket_id}"
             sender = "Поддержка"
         if recipient == actor_id:
             return
@@ -144,13 +133,14 @@ class NotificationService:
             f"💬 <b>{sender} написал в задачу <code>#{ticket.public_number}</code></b>\n\n"
             f"{html(message_text)}"
         )
+        keyboard = await miniapp_keyboard(
+            self._bot, self._settings, recipient, ticket_id=ticket.ticket_id,
+        )
         try:
             await self._bot.send_message(
                 recipient,
                 text,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="Открыть задачу", callback_data=callback)]
-                ]),
+                reply_markup=keyboard,
                 parse_mode="HTML",
             )
         except Exception:

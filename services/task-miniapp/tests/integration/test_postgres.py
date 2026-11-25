@@ -142,6 +142,53 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.db.close()
 
+    async def test_revocation_survives_registration_and_startup_sync_in_both_profiles(self):
+        async with self.db.pool.connection() as connection:
+            for profile in ("kalisto", "mephisto"):
+                for index, role in enumerate(("client", "supervisor", "technician", "admin"), 300):
+                    await connection.execute(
+                        "SELECT ticketing.register_member(%s,%s,NULL,%s,%s,now())",
+                        (profile, index, role, role),
+                    )
+            # Administrative connection: revocation itself is not an app capability.
+        admin = PostgresDatabase(DSN, min_size=1, max_size=1)
+        await admin.open()
+        try:
+            async with admin.pool.connection() as connection:
+                await connection.execute(
+                    "UPDATE ticketing.memberships SET active=false WHERE user_id IN "
+                    "(SELECT user_id FROM ticketing.telegram_users WHERE telegram_user_id BETWEEN 300 AND 303)"
+                )
+            async with self.db.pool.connection() as connection:
+                for profile in ("kalisto", "mephisto"):
+                    for index in range(300, 304):
+                        await connection.execute(
+                            "SELECT ticketing.register_member(%s,%s,NULL,%s,'admin',now())",
+                            (profile, index, "Updated name"),
+                        )
+                    await connection.execute(
+                        "SELECT ticketing.sync_configured_roles(%s,%s,%s)",
+                        (profile, [300, 301, 303], [302]),
+                    )
+                    rows = await (await connection.execute(
+                        "SELECT u.telegram_user_id,m.role,m.active FROM ticketing.memberships m "
+                        "JOIN ticketing.telegram_users u USING(user_id) "
+                        "WHERE m.profile_key=%s AND u.telegram_user_id BETWEEN 300 AND 303 "
+                        "ORDER BY u.telegram_user_id", (profile,),
+                    )).fetchall()
+                    self.assertEqual([row["role"] for row in rows], ["client", "supervisor", "technician", "admin"])
+                    self.assertTrue(all(not row["active"] for row in rows))
+                    await connection.execute(
+                        "SELECT ticketing.register_member(%s,500,NULL,'New user','client',now())", (profile,),
+                    )
+                    row = await (await connection.execute(
+                        "SELECT m.active FROM ticketing.memberships m JOIN ticketing.telegram_users u USING(user_id) "
+                        "WHERE m.profile_key=%s AND u.telegram_user_id=500", (profile,),
+                    )).fetchone()
+                    self.assertTrue(row["active"])
+        finally:
+            await admin.close()
+
     async def test_advertiser_refresh_request_is_single_profile_state(self):
         catalog = EmptyCatalog()
         gateway = PostgresMiniAppGateway(

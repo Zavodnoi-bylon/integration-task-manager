@@ -6,12 +6,12 @@ from aiogram import F, Router
 from aiogram.filters import StateFilter
 from aiogram.types import Message
 
-from app.services.ticket_service import TicketService
+from app.miniapp_navigation import ACCESS_DENIED_TEXT
+from app.services.ticket_service import AccessDeniedError, TicketService
 
 from .helpers import telegram_display_name
 
 
-router = Router(name="drafts")
 
 
 def forwarded_origin_metadata(origin) -> tuple[str | None, str | None, datetime | None]:
@@ -32,7 +32,6 @@ def forwarded_origin_metadata(origin) -> tuple[str | None, str | None, datetime 
     return origin_type, name or None, date
 
 
-@router.message(F.forward_origin, StateFilter(None))
 async def create_draft_from_forward(
     message: Message,
     ticket_service: TicketService,
@@ -45,11 +44,15 @@ async def create_draft_from_forward(
             "Пока черновик можно создать только из пересланного текста или подписи к файлу."
         )
         return
-    ticket_service.register_user(
-        tg_id=message.from_user.id,
-        display_name=telegram_display_name(message.from_user),
-        registered_at=message.date,
-    )
+    try:
+        ticket_service.register_user(
+            tg_id=message.from_user.id,
+            display_name=telegram_display_name(message.from_user),
+            registered_at=message.date,
+        )
+    except AccessDeniedError:
+        await message.answer(ACCESS_DENIED_TEXT)
+        return
     origin_type, origin_name, origin_date = forwarded_origin_metadata(
         message.forward_origin
     )
@@ -70,7 +73,6 @@ async def create_draft_from_forward(
         )
 
 
-@router.message(F.text, StateFilter(None))
 async def remember_forward_comment(
     message: Message,
     ticket_service: TicketService,
@@ -80,11 +82,15 @@ async def remember_forward_comment(
     body = message.text.strip()
     if not body or body.startswith("/"):
         return
-    ticket_service.register_user(
-        tg_id=message.from_user.id,
-        display_name=telegram_display_name(message.from_user),
-        registered_at=message.date,
-    )
+    try:
+        ticket_service.register_user(
+            tg_id=message.from_user.id,
+            display_name=telegram_display_name(message.from_user),
+            registered_at=message.date,
+        )
+    except AccessDeniedError:
+        await message.answer(ACCESS_DENIED_TEXT)
+        return
     ticket_service.save_draft_intake(
         author_id=message.from_user.id,
         chat_id=message.chat.id,
@@ -92,3 +98,10 @@ async def remember_forward_comment(
         body=body,
         received_at=message.date,
     )
+
+
+def create_router() -> Router:
+    router = Router(name="drafts")
+    router.message.register(create_draft_from_forward, F.forward_origin, StateFilter(None))
+    router.message.register(remember_forward_comment, F.text, StateFilter(None))
+    return router

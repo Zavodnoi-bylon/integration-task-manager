@@ -17,7 +17,7 @@ class ArchitectureTests(unittest.TestCase):
         self.assertFalse(hasattr(main, "bot"))
         self.assertFalse(hasattr(main, "dp"))
 
-    def test_all_feature_routers_are_registered(self):
+    def test_only_miniapp_entry_and_forwarded_drafts_are_registered(self):
         settings = Settings(
             bot_token="123456:TEST_TOKEN",
             admin_users=frozenset({200}),
@@ -30,11 +30,6 @@ class ArchitectureTests(unittest.TestCase):
             [router.name for router in dispatcher.sub_routers],
             [
                 "common",
-                "postbacks",
-                "client_tickets",
-                "ticket_messages",
-                "technician_tickets",
-                "ticket_actions",
                 "drafts",
             ],
         )

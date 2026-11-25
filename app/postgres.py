@@ -131,7 +131,7 @@ def sync_user_roles(bot_key: str, admin_ids: frozenset[int],
 def get_user_by_id(tg_id: int, bot_key: str | None = None) -> dict | None:
     query = (
         "SELECT u.telegram_user_id AS tg_id,u.first_seen_at AS data_reg,"
-        "u.display_name AS user_name,m.role,m.profile_key AS bot_key "
+        "u.display_name AS user_name,m.role,m.active,m.profile_key AS bot_key "
         "FROM ticketing.telegram_users u JOIN ticketing.memberships m USING(user_id) "
         "WHERE u.telegram_user_id=%s"
     )
@@ -155,6 +155,7 @@ def get_user_by_id(tg_id: int, bot_key: str | None = None) -> dict | None:
         "data_ticket": "",
         "user_name": row["user_name"],
         "role": row["role"],
+        "active": row["active"],
         "bot_key": row["bot_key"],
     }
 

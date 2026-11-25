@@ -16,6 +16,7 @@ class Settings:
     destination_catalog_path: str = "content/destination/advertisers.json"
     destination_catalog_database_url: str = ""
     forward_batch_window_seconds: int = 5
+    miniapp_url: str = ""
 
 
 def load_settings() -> Settings:
@@ -54,4 +55,5 @@ def load_settings() -> Settings:
             legacy_config.DESTINATION_CATALOG_DATABASE_URL
         ),
         forward_batch_window_seconds=legacy_config.FORWARD_BATCH_WINDOW_SECONDS,
+        miniapp_url=legacy_config.MINIAPP_URL,
     )

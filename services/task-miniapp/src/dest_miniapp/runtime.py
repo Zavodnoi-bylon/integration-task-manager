@@ -148,7 +148,10 @@ def create_application():
 
 async def _worker() -> None:
     database = PostgresDatabase(_required("DATABASE_URL"))
-    delivery = TelegramNotificationDelivery(_required("BOT_TOKEN"))
+    delivery = TelegramNotificationDelivery(
+        _required("BOT_TOKEN"),
+        miniapp_url=os.getenv("MINIAPP_URL", "").strip() or _required("ALLOWED_ORIGIN"),
+    )
     worker = PostgresOutboxWorker(
         database, delivery, profile_key=_required("BOT_KEY")
     )

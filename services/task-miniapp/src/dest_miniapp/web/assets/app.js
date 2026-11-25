@@ -29,6 +29,9 @@
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const mutationKeys = new Map();
+  const pendingRequests = new Map();
+  let ticketMutationPending = false;
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -46,6 +49,8 @@
       await loadImportantComments();
       showWorkspace();
       await loadTickets();
+      const linkedTicket = new URLSearchParams(window.location.search).get("ticket_id");
+      if (/^[1-9][0-9]*$/.test(linkedTicket || "")) await openTicket(linkedTicket);
     } catch (error) {
       showFatal(error);
     }
@@ -518,14 +523,14 @@
       </header>
       <section class="timeline"><h3>Переписка</h3>${publicMessages}</section>
       ${internal}
-      <form class="composer" id="message-form">
+      ${ticket.status !== "completed" ? `<form class="composer" id="message-form">
         <textarea id="message-body" rows="2" maxlength="16384" placeholder="Написать сообщение…" required></textarea>
         <div class="composer-row">
           <button class="primary-button" type="submit">Отправить</button>
           ${state.me.capabilities.internal_history ? '<button class="secondary-button" type="button" id="internal-message">Внутренняя запись</button>' : ""}
         </div>
-      </form>`;
-    $("#message-form").addEventListener("submit", (event) => sendMessage(event, "public"));
+      </form>` : ""}`;
+    $("#message-form")?.addEventListener("submit", (event) => sendMessage(event, "public"));
     $("#internal-message")?.addEventListener("click", (event) => sendMessage(event, "internal"));
     $$("[data-action]").forEach((button) => button.addEventListener("click", () => runAction(button.dataset.action)));
     $$("[data-buying-flag]").forEach((button) => button.addEventListener("click", () => setBuyingFlag(button.dataset.buyingFlag === "true")));
@@ -561,6 +566,7 @@
 
   async function sendMessage(event, visibility) {
     event.preventDefault();
+    if (state.currentTicket.status === "completed" || ticketMutationPending) return;
     const body = $("#message-body").value.trim();
     if (!body) return;
     await mutate(`/api/tickets/${state.currentTicket.ticket_id}/messages`, { visibility, body }, "Сообщение добавлено");
@@ -588,15 +594,24 @@
   }
 
   async function mutate(path, body, success) {
+    if (ticketMutationPending) return;
+    ticketMutationPending = true;
+    const buttons = $$("#ticket-detail button");
+    buttons.forEach((button) => button.disabled = true);
     try {
       await api(path, { method: "POST", body });
       toast(success);
       await openTicket(state.currentTicket.ticket_id);
     } catch (error) { toast(error.message); }
+    finally {
+      ticketMutationPending = false;
+      buttons.forEach((button) => button.disabled = false);
+    }
   }
 
   async function createTicket(event) {
     event.preventDefault();
+    if (event.submitter?.disabled) return;
     clearFormErrors($("#create-form"));
     const type = $("input[name='ticket-type']:checked").value;
     const body = $("#ticket-body").value.trim();
@@ -1216,10 +1231,34 @@
 
   async function api(path, options = {}) {
     const headers = { "Content-Type": "application/json" };
+    let storageKey = null;
     if (!options.skipCsrf && options.method && options.method !== "GET") {
       headers["X-CSRF-Token"] = state.csrf;
-      headers["Idempotency-Key"] = crypto.randomUUID();
+      // Store only a payload/session hash and UUID, never the request body.
+      const raw = JSON.stringify([state.me?.profile?.key, state.csrf, options.method, path, options.body]);
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+      storageKey = "miniapp_retry_" + [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, "0")).join("");
+      if (pendingRequests.has(storageKey)) return pendingRequests.get(storageKey);
+      let stored = mutationKeys.get(storageKey);
+      try { stored ||= sessionStorage.getItem(storageKey); } catch (_) { /* storage unavailable */ }
+      if (!stored) stored = crypto.randomUUID();
+      mutationKeys.set(storageKey, stored);
+      try { sessionStorage.setItem(storageKey, stored); } catch (_) { /* use memory */ }
+      headers["Idempotency-Key"] = stored;
     }
+    const pending = performApi(path, options, headers, storageKey);
+    if (storageKey) pendingRequests.set(storageKey, pending);
+    try { return await pending; }
+    finally { if (storageKey) pendingRequests.delete(storageKey); }
+  }
+
+  function clearMutationKey(storageKey) {
+    if (!storageKey) return;
+    mutationKeys.delete(storageKey);
+    try { sessionStorage.removeItem(storageKey); } catch (_) { /* storage unavailable */ }
+  }
+
+  async function performApi(path, options, headers, storageKey) {
     const controller = options.timeoutMs ? new AbortController() : null;
     const timeout = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
     let response;
@@ -1242,10 +1281,15 @@
     if (!response.ok) {
       let detail = "Ошибка запроса";
       try { detail = humanError((await response.json()).detail); } catch (_) { /* empty */ }
+      // Network failures, server errors and conflicts can follow a commit.
+      if (response.status >= 400 && response.status < 500 && ![408, 409, 429].includes(response.status)) {
+        clearMutationKey(storageKey);
+      }
       throw friendlyError(response.status, detail);
     }
-    if (response.status === 204) return null;
-    return response.json();
+    const result = response.status === 204 ? null : await response.json();
+    clearMutationKey(storageKey);
+    return result;
   }
 
   function friendlyError(status, message) { const error = new Error(message); error.status = status; return error; }

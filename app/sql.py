@@ -159,6 +159,7 @@ def create_tables():
             _ensure_column(conn, "users", "role", "TEXT NOT NULL DEFAULT 'client'")
             _ensure_column(conn, "users", "bot_key", "TEXT NOT NULL DEFAULT 'default'")
             _ensure_bot_scoped_users(conn)
+            _ensure_column(conn, "users", "active", "INTEGER NOT NULL DEFAULT 1")
             _ensure_column(conn, "ticket", "assigned_to", "INTEGER")
             _ensure_column(conn, "ticket", "updated_at", "TEXT")
             _ensure_column(conn, "ticket", "closed_at", "TEXT")
@@ -286,7 +287,7 @@ def ensure_user(tg_id: int, data_reg: str, user_name: str,
         ) VALUES (?, ?, '', '', '', '', '', '', ?, ?, ?)
         ON CONFLICT(tg_id, bot_key) DO UPDATE SET
             user_name = excluded.user_name,
-            role = excluded.role
+            role = CASE WHEN users.active THEN excluded.role ELSE users.role END
     '''
     execute_query(query, (tg_id, data_reg, user_name, role, bot_key))
 
@@ -298,21 +299,21 @@ def sync_user_roles(bot_key: str, admin_ids: frozenset[int],
     try:
         with conn:
             conn.execute(
-                "UPDATE users SET role = 'client' WHERE bot_key = ?",
+                "UPDATE users SET role = 'client' WHERE bot_key = ? AND active = 1",
                 (bot_key,),
             )
             if technician_ids:
                 placeholders = ",".join("?" for _ in technician_ids)
                 conn.execute(
                     f"UPDATE users SET role = 'technician' "
-                    f"WHERE bot_key = ? AND tg_id IN ({placeholders})",
+                    f"WHERE bot_key = ? AND active = 1 AND tg_id IN ({placeholders})",
                     (bot_key, *sorted(technician_ids)),
                 )
             if admin_ids:
                 placeholders = ",".join("?" for _ in admin_ids)
                 conn.execute(
                     f"UPDATE users SET role = 'admin' "
-                    f"WHERE bot_key = ? AND tg_id IN ({placeholders})",
+                    f"WHERE bot_key = ? AND active = 1 AND tg_id IN ({placeholders})",
                     (bot_key, *sorted(admin_ids)),
                 )
     finally:

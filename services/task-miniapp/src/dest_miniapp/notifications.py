@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -17,11 +18,17 @@ class TelegramNotificationDelivery:
         bot_token: str,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        miniapp_url: str | None = None,
     ) -> None:
         if not bot_token.strip():
             raise ValueError("BOT_TOKEN is required")
         self._url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
         self._transport = transport
+        self._miniapp_url = miniapp_url
+        if miniapp_url:
+            parsed = urlsplit(miniapp_url)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError("Mini App URL must use HTTPS without credentials")
 
     async def send(
         self,
@@ -36,6 +43,19 @@ class TelegramNotificationDelivery:
         except ValueError as exc:
             raise TelegramDeliveryError("unsupported notification type") from exc
         text = render_notification(kind, payload)
+        message = {
+            "chat_id": telegram_user_id,
+            "text": text,
+            "disable_web_page_preview": True,
+        }
+        if self._miniapp_url:
+            target = urlsplit(self._miniapp_url)
+            query = [(key, value) for key, value in parse_qsl(target.query) if key != "ticket_id"]
+            query.append(("ticket_id", str(int(payload["ticket_id"]))))
+            message["reply_markup"] = {"inline_keyboard": [[{
+                "text": "Открыть Mini App",
+                "web_app": {"url": urlunsplit(target._replace(query=urlencode(query)))},
+            }]]}
         try:
             async with httpx.AsyncClient(
                 transport=self._transport,
@@ -43,11 +63,7 @@ class TelegramNotificationDelivery:
             ) as client:
                 response = await client.post(
                     self._url,
-                    json={
-                        "chat_id": telegram_user_id,
-                        "text": text,
-                        "disable_web_page_preview": True,
-                    },
+                    json=message,
                 )
                 response.raise_for_status()
                 data = response.json()

@@ -75,15 +75,21 @@ class TicketService:
         display_name: str,
         registered_at: TimestampInput,
     ) -> UserRecord:
+        existing = self.get_user(tg_id)
+        if existing is not None and not existing.active:
+            raise AccessDeniedError("Membership is inactive")
         registered_at_value = self.repository.timestamp(registered_at)
         role = self.role_for(tg_id)
-        return self.repository.register_user(
+        user = self.repository.register_user(
             profile_key=self.settings.bot_key,
             telegram_user_id=tg_id,
             registered_at=registered_at_value,
             display_name=display_name,
             role=role,
         )
+        if not user.active:
+            raise AccessDeniedError("Membership is inactive")
+        return user
 
     def get_user(self, tg_id: int) -> UserRecord | None:
         return self.repository.get_user(self.settings.bot_key, tg_id)

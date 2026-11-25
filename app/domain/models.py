@@ -11,6 +11,7 @@ class UserRecord:
     display_name: str
     role: str
     bot_key: str
+    active: bool = True
 
     @classmethod
     def from_mapping(cls, row: Mapping) -> UserRecord:
@@ -20,6 +21,7 @@ class UserRecord:
             display_name=str(row.get("user_name") or f"ID {row['tg_id']}"),
             role=str(row.get("role") or "client"),
             bot_key=str(row.get("bot_key") or "default"),
+            active=bool(row.get("active", True)),
         )
 
 
