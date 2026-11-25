@@ -9,7 +9,23 @@ from .domain import NotificationKind
 
 
 class TelegramDeliveryError(RuntimeError):
-    pass
+    def __init__(self, error_code: str, *, retry_after: int | None = None, permanent: bool = False):
+        super().__init__(error_code)
+        self.error_code = error_code
+        self.retry_after = retry_after
+        self.permanent = permanent
+
+
+def delivery_error(status: int, data: object) -> TelegramDeliveryError:
+    if status == 429:
+        parameters = data.get("parameters") if isinstance(data, dict) else None
+        value = parameters.get("retry_after") if isinstance(parameters, dict) else None
+        delay = value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+        return TelegramDeliveryError("telegram_rate_limited", retry_after=delay)
+    if status in (400, 401, 403, 404):
+        code = {400: "telegram_bad_request", 401: "telegram_unauthorized", 403: "telegram_forbidden", 404: "telegram_not_found"}[status]
+        return TelegramDeliveryError(code, permanent=True)
+    return TelegramDeliveryError(f"telegram_http_{status}")
 
 
 class TelegramNotificationDelivery:
@@ -41,7 +57,7 @@ class TelegramNotificationDelivery:
         try:
             kind = NotificationKind(notification_type)
         except ValueError as exc:
-            raise TelegramDeliveryError("unsupported notification type") from exc
+            raise TelegramDeliveryError("unsupported_notification_type", permanent=True) from None
         text = render_notification(kind, payload)
         message = {
             "chat_id": telegram_user_id,
@@ -65,12 +81,22 @@ class TelegramNotificationDelivery:
                     self._url,
                     json=message,
                 )
-                response.raise_for_status()
-                data = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise TelegramDeliveryError(type(exc).__name__) from exc
+        except httpx.TransportError:
+            # Do not retain HTTP exception text: it can contain the bot token.
+            raise TelegramDeliveryError("telegram_transport_error") from None
+        try:
+            data = response.json()
+        except ValueError:
+            if response.is_error:
+                raise delivery_error(response.status_code, None) from None
+            raise TelegramDeliveryError("telegram_invalid_response") from None
+        if response.is_error:
+            raise delivery_error(response.status_code, data)
         if not isinstance(data, dict) or data.get("ok") is not True:
-            raise TelegramDeliveryError("Telegram rejected notification")
+            status = data.get("error_code", 502) if isinstance(data, dict) else 502
+            if not isinstance(status, int) or isinstance(status, bool) or not 400 <= status <= 599:
+                status = 502
+            raise delivery_error(status, data)
 
 
 def render_notification(

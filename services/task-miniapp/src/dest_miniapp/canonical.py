@@ -597,7 +597,8 @@ class PostgresMiniAppGateway:
         return [_draft_summary(row) for row in rows]
 
     async def get_draft(
-        self, *, profile_key: str, actor: Actor, draft_id: int
+        self, *, profile_key: str, actor: Actor, draft_id: int,
+        include_submitted: bool = False,
     ) -> TicketDraftDetail:
         self._profile(profile_key)
         async with self._database.pool.connection() as connection:
@@ -605,8 +606,9 @@ class PostgresMiniAppGateway:
                 await connection.execute(
                     _DRAFT_SQL
                     + " WHERE d.profile_key=%s AND d.draft_id=%s "
-                    "AND u.telegram_user_id=%s AND d.status='draft'",
-                    (profile_key, draft_id, actor.telegram_user_id),
+                    "AND u.telegram_user_id=%s "
+                    "AND (d.status='draft' OR (%s AND d.status='submitted'))",
+                    (profile_key, draft_id, actor.telegram_user_id, include_submitted),
                 )
             ).fetchone()
         if row is None:

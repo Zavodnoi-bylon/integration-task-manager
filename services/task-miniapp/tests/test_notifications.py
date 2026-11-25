@@ -6,10 +6,45 @@ import unittest
 import httpx
 
 from dest_miniapp.domain import NotificationKind
-from dest_miniapp.notifications import TelegramNotificationDelivery, render_notification
+from dest_miniapp.notifications import TelegramDeliveryError, TelegramNotificationDelivery, render_notification
 
 
 class NotificationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_telegram_errors_are_classified_without_secret_or_description(self):
+        for status, code, permanent in (
+            (400, "telegram_bad_request", True), (401, "telegram_unauthorized", True),
+            (403, "telegram_forbidden", True), (429, "telegram_rate_limited", False),
+            (503, "telegram_http_503", False),
+        ):
+            with self.subTest(status=status):
+                def handler(request):
+                    return httpx.Response(status, json={
+                        "ok": False, "description": "PRIVATE synthetic-token",
+                        "parameters": {"retry_after": 123},
+                    })
+                delivery = TelegramNotificationDelivery("synthetic-token", transport=httpx.MockTransport(handler))
+                with self.assertRaises(TelegramDeliveryError) as caught:
+                    await delivery.send(profile_key="mephisto", telegram_user_id=123,
+                                        notification_type="staff_ticket_opened", payload={"ticket_id": 1})
+                error = caught.exception
+                self.assertEqual(error.error_code, code)
+                self.assertEqual(error.permanent, permanent)
+                self.assertEqual(error.retry_after, 123 if status == 429 else None)
+                self.assertNotIn("PRIVATE", str(error))
+                self.assertNotIn("synthetic-token", str(error))
+                self.assertIsNone(error.__cause__)
+
+    async def test_transport_error_does_not_retain_credential_bearing_exception(self):
+        def handler(request):
+            raise httpx.ConnectError("PRIVATE synthetic-token", request=request)
+        delivery = TelegramNotificationDelivery("synthetic-token", transport=httpx.MockTransport(handler))
+        with self.assertRaises(TelegramDeliveryError) as caught:
+            await delivery.send(profile_key="mephisto", telegram_user_id=123,
+                                notification_type="staff_ticket_opened", payload={"ticket_id": 1})
+        self.assertEqual(caught.exception.error_code, "telegram_transport_error")
+        self.assertNotIn("synthetic-token", str(caught.exception))
+        self.assertIsNone(caught.exception.__cause__)
+
     def test_every_notification_kind_has_safe_copy(self):
         for kind in NotificationKind:
             text = render_notification(kind, {

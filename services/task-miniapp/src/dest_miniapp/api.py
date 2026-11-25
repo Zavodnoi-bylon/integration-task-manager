@@ -68,6 +68,7 @@ from .use_cases import (
     AddMessageCommand,
     CatalogAdvertiser,
     CreateTicketCommand,
+    DraftSubmission,
     DestinationRequestDetails,
     IdempotencyConflict,
     NewAdvertiser,
@@ -446,6 +447,7 @@ def create_app(
             profile_key=settings.profile_key,
             actor=auth.actor,
             draft_id=draft_id,
+            include_submitted=True,
         )
         save_payload = DraftSaveInput(
             type=payload.type,
@@ -477,18 +479,9 @@ def create_app(
             ),
         )
         _validate_draft_shape(settings.profile_key, save_payload)
-        saved = _validate_output(
-            TicketDraftDetail,
-            await gateway.save_draft(
-                profile_key=settings.profile_key,
-                actor=auth.actor,
-                draft_id=draft_id,
-                payload=save_payload,
-            ),
-        )
-        source_body = saved.edited_body
-        if saved.client_comment:
-            source_body = f"{saved.client_comment}\n\n{source_body}"
+        source_body = save_payload.body
+        if save_payload.client_comment:
+            source_body = f"{save_payload.client_comment}\n\n{source_body}"
         advertiser = None
         cap = None
         cap_mode = None
@@ -519,17 +512,14 @@ def create_app(
                     else None
                 ),
                 important_comment=(
-                    saved.important_comment
+                    save_payload.important_comment
                     if isinstance(payload, DestinationDraftSubmitInput)
                     else None
                 ),
+                source_draft=DraftSubmission(
+                    draft_id, save_payload.body, save_payload.client_comment,
+                ),
             )
-        )
-        await gateway.mark_draft_submitted(
-            profile_key=settings.profile_key,
-            actor=auth.actor,
-            draft_id=draft_id,
-            ticket_id=result.ticket_id,
         )
         return _validate_output(
             DraftMutationResponse,

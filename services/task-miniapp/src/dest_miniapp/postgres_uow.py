@@ -16,7 +16,7 @@ from .domain import (
 )
 from .gateway import AccessDenied, ResourceNotFound
 from .models import Actor
-from .postgres import PostgresDatabase, mutation_result_json
+from .postgres import PostgresDatabase, lock_idempotency_scope, mutation_result_json
 from .use_cases import (
     AddMessageCommand,
     IdempotencyConflict,
@@ -61,6 +61,14 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                 actor_id, actor = await _actor(connection, context.profile_key,
                                                context.actor.telegram_user_id)
                 _same_role(context.actor, actor)
+                if context.source_draft is not None:
+                    draft = await (await connection.execute(
+                        "SELECT status FROM ticketing.ticket_drafts "
+                        "WHERE draft_id=%s AND profile_key=%s AND author_user_id=%s FOR UPDATE",
+                        (context.source_draft.draft_id, context.profile_key, actor_id),
+                    )).fetchone()
+                    if draft is None or draft["status"] != "draft":
+                        raise ResourceNotFound
                 row = await (
                     await connection.execute(
                         """
@@ -195,6 +203,8 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                 await _complete_idempotency(
                     connection, idempotency, idempotency_lease, result
                 )
+                if context.source_draft is not None:
+                    await _finalize_source_draft(connection, context, aggregate, ticket_id, now)
                 return result
 
     async def add_message(
@@ -485,6 +495,7 @@ async def _insert_notifications(
 async def _begin_inline_idempotency(
     connection, scope: IdempotencyScope, payload_hash: str, actor_id: int,
 ) -> tuple[MutationResult | None, str]:
+    await lock_idempotency_scope(connection, scope.namespace)
     row = await (await connection.execute(
         "SELECT * FROM ticketing.miniapp_idempotency WHERE namespace=%s FOR UPDATE",
         (scope.namespace,),
@@ -517,6 +528,35 @@ async def _begin_inline_idempotency(
              payload_hash, UUID(lease), expires),
         )
     return None, lease
+
+
+async def _finalize_source_draft(connection, context, aggregate, ticket_id, now) -> None:
+    draft = context.source_draft
+    assert draft is not None
+    request = aggregate.destination_request
+    details = request.details if request else None
+    destination = aggregate.ticket_type == "destination"
+    await connection.execute(
+        """UPDATE ticketing.ticket_drafts SET
+            status='submitted',ticket_id=%s,submitted_at=%s,updated_at=%s,
+            ticket_type=%s,edited_body=%s,client_comment=%s,
+            advertiser_kind=%s,advertiser_key=%s,advertiser_name=%s,
+            cap=%s,cap_unlimited=%s,cap_mode=%s,important_comment=%s,
+            naming=%s,offer_name=%s,platform=%s,approach=%s,geo=%s,rate=%s,currency=%s,
+            landing_url=%s,clickid_subid=%s,additional=%s
+        WHERE draft_id=%s AND profile_key=%s""",
+        (ticket_id, now, now, aggregate.ticket_type, draft.edited_body, draft.client_comment,
+         ("new" if aggregate.new_advertiser else "catalog") if destination else None,
+         aggregate.advertiser_key, aggregate.advertiser_name if aggregate.new_advertiser else None,
+         aggregate.cap if isinstance(aggregate.cap, int) else None,
+         aggregate.cap == "uncap", aggregate.cap_mode, aggregate.important_comment,
+         details.naming if details else None, details.offer_name if details else None,
+         details.platform if details else None, details.approach if details else None,
+         details.geo if details else None, details.rate if details else None,
+         details.currency if details else None, details.landing_url if details else None,
+         details.clickid_subid if details else "", details.additional if details else "",
+         draft.draft_id, context.profile_key),
+    )
 
 
 async def _lock_reserved_idempotency(

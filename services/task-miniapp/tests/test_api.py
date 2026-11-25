@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,7 @@ from dest_miniapp.gateway import (
 from dest_miniapp.models import Actor, TelegramIdentity
 from dest_miniapp.sessions import MemorySessionStore
 from dest_miniapp.settings import Settings
-from dest_miniapp.use_cases import MutationResult
+from dest_miniapp.use_cases import IdempotencyConflict, MutationResult
 from test_auth import TOKEN, signed_init_data
 
 
@@ -139,6 +140,7 @@ class FakeGateway:
         self.advertiser_refresh_status = "idle"
         self.last_ticket_query: TicketQuery | None = None
         self.buying_flags: dict[int, bool] = {}
+        self.submitted_draft_ids: set[int] = set()
         self.destination_comments = ["Only Dasha", "Do not publish in chat"]
         self.drafts = {
             7: {
@@ -263,15 +265,16 @@ class FakeGateway:
                 )
             }
             for item in self.drafts.values()
+            if item["draft_id"] not in self.submitted_draft_ids
         ]
 
     async def list_destination_comments(self, *, profile_key, actor):
         self.profiles_seen.append(profile_key)
         return list(self.destination_comments)
 
-    async def get_draft(self, *, profile_key, actor, draft_id):
+    async def get_draft(self, *, profile_key, actor, draft_id, include_submitted=False):
         self.profiles_seen.append(profile_key)
-        if draft_id not in self.drafts:
+        if draft_id not in self.drafts or (draft_id in self.submitted_draft_ids and not include_submitted):
             raise ResourceNotFound
         return dict(self.drafts[draft_id])
 
@@ -318,9 +321,23 @@ class StubMutations:
     def __init__(self) -> None:
         self.last_command = None
         self.hidden_ids = {901, 902, 903}
+        self.draft_results = {}
 
     async def create_ticket(self, command):
         self.last_command = command
+        if command.source_draft is not None:
+            draft_id = command.source_draft.draft_id
+            previous = self.draft_results.get(draft_id)
+            if previous:
+                old_command, result = previous
+                if old_command != command:
+                    raise IdempotencyConflict
+                return replace(result, replayed=True)
+            result = MutationResult(101, "open", command.ticket_type, 0)
+            self.draft_results[draft_id] = (command, result)
+            self.gateway.submitted_draft_ids.add(draft_id)
+            self.gateway.submitted_draft = (draft_id, result.ticket_id)
+            return result
         return MutationResult(101, "open", command.ticket_type, 0)
 
     async def add_message(self, command):
@@ -418,6 +435,7 @@ def make_client(
     store = MemorySessionStore(clock=clock)
     gateway.session_store = store
     mutations = StubMutations()
+    mutations.gateway = gateway
     gateway.mutations = mutations
     packaged_help = Path("/app/help")
     help_directory = (

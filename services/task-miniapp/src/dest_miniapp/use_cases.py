@@ -77,6 +77,13 @@ class DestinationResult:
 
 
 @dataclass(frozen=True)
+class DraftSubmission:
+    draft_id: int
+    edited_body: str
+    client_comment: str
+
+
+@dataclass(frozen=True)
 class CreateTicketCommand:
     profile_key: str
     actor: Actor
@@ -88,6 +95,7 @@ class CreateTicketCommand:
     cap_mode: CapMode | None = None
     details: DestinationRequestDetails | None = None
     important_comment: str | None = None
+    source_draft: DraftSubmission | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +151,7 @@ class IdempotencyScope:
 class MutationContext:
     profile_key: str
     actor: Actor
+    source_draft: DraftSubmission | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +209,7 @@ class PreparedTicketAggregate:
     destination_results: tuple[DestinationResult, ...] = ()
     important_comment: str | None = None
     new_advertiser: bool = False
+    advertiser_key: str | None = None
 
 
 class AdvertiserCatalogPort(Protocol):
@@ -324,7 +334,7 @@ class TicketWorkflow:
                 target_telegram_user_id=None,
             )
             return await self._unit_of_work.create_ticket(
-                MutationContext(command.profile_key, command.actor),
+                MutationContext(command.profile_key, command.actor, command.source_draft),
                 aggregate,
                 idempotency=idempotency,
                 idempotency_lease=reservation.token,
@@ -502,6 +512,7 @@ class TicketWorkflow:
             destination_results=formatted.results,
             important_comment=important_comment,
             new_advertiser=is_new_advertiser,
+            advertiser_key=(command.advertiser.key if isinstance(command.advertiser, CatalogAdvertiser) else None),
         )
 
     async def _prepare_create_aggregate(
@@ -529,6 +540,9 @@ class TicketWorkflow:
 def _payload_hash(command: object) -> str:
     raw = asdict(command)
     raw.pop("idempotency_key", None)
+    # Draft identity is already bound to its server-generated idempotency UUID;
+    # submitted text/fields are in the normal command. Preserve pre-upgrade hashes.
+    raw.pop("source_draft", None)
     actor = raw.pop("actor", None)
     if actor is not None:
         raw["actor_telegram_user_id"] = actor["telegram_user_id"]

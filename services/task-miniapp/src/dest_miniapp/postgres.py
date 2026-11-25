@@ -172,6 +172,7 @@ class PostgresIdempotencyReservations(IdempotencyReservationPort):
                     actor_id = await _active_user_id(
                         connection, scope.profile_key, scope.actor_telegram_user_id
                     )
+                    await lock_idempotency_scope(connection, scope.namespace)
                     row = await (
                         await connection.execute(
                             "SELECT * FROM ticketing.miniapp_idempotency "
@@ -228,6 +229,14 @@ class PostgresIdempotencyReservations(IdempotencyReservationPort):
                 """,
                 (scope.namespace, UUID(lease_token)),
             )
+
+
+async def lock_idempotency_scope(connection, namespace: str) -> None:
+    # SELECT FOR UPDATE cannot lock a row that has not been inserted yet.
+    # Colliding hashes only serialize unrelated requests; they cannot mix results.
+    await connection.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", (namespace,)
+    )
 
 
 async def _active_user_id(connection, profile_key: str, telegram_user_id: int) -> int:

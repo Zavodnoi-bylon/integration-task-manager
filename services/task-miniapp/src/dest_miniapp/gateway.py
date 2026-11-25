@@ -111,7 +111,8 @@ class MiniAppGateway(Protocol):
     ) -> list[str]: ...
 
     async def get_draft(
-        self, *, profile_key: str, actor: Actor, draft_id: int
+        self, *, profile_key: str, actor: Actor, draft_id: int,
+        include_submitted: bool = False,
     ) -> TicketDraftDetail: ...
 
     async def save_draft(
