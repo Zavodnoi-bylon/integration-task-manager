@@ -1,6 +1,7 @@
 # Telegram as the Mini App entry point
 
-Implemented locally after checkpoint `3214187`. Production rollout is a separate step.
+Implemented after checkpoint `3214187`. Deployed to both production profiles on
+25 November 2026 as part of `a61847d`; observed checks and rollback: [STATUS](STATUS.md).
 
 Both Kalisto and Mephisto polling processes register only:
 
@@ -72,5 +73,6 @@ environments, 96 bot tests and 141 Mini App tests passed with networking disable
 On disposable PostgreSQL 16, a synthetic `0017` dump was restored, `0018` applied
 exactly once, and both fixture tickets and both revoked memberships preserved.
 All 16 PostgreSQL integration tests passed. Seven Node behavior tests passed locally.
-No production data was used and no running application was redeployed. Real Telegram
-WebView acceptance remains a staging rollout check.
+Those isolated test runs used no production data and redeployed no running app.
+The later authorized production rollout is recorded in [STATUS](STATUS.md); a full
+post-release user flow in the real Telegram WebView was not executed.
