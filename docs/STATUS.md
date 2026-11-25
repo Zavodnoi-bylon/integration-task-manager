@@ -1,5 +1,51 @@
 # Проверенное состояние — 25 ноября 2026
 
+## Тестовый Mephisto: баеры и общая команда — 22:47 МСК
+
+На отдельном staging VPS `193.32.8.179` в `@testmaniken_bot` включён commit
+`abf43b0`, ветка `codex/mephisto-buyer-access`. Перед тестами Mephisto выровнен с
+production-кодом `a61847d`. Production остался на `a61847d` и не изменялся.
+
+Обновлены только три сервиса проекта `integration-task-manager-staging`:
+`mephisto-bot`, `mephisto-web`, `mephisto-worker`. Images:
+`integration-task-manager:staging-mephisto-buyers-abf43b0` и
+`dest-bot-miniapp:staging-mephisto-buyers-abf43b0`. Polling работает, web/worker
+healthy, restarts=0, прежние runtime env сохранены. Все остальные 13 контейнеров,
+включая три Kalisto, сохранили прежние ID.
+
+Миграция `0020` проверена на настоящем восстановлении staging dump: fingerprints
+26 прежних таблиц и все 11 тикетов совпали до/после миграции (новые default-поля
+исключены из сравнения). После применения roster: 2 BDM-supervisor, 8 buyer-client,
+16 активных связей; сохранены один существующий admin и один служебный client.
+Удалённый аккаунт не добавлен. Mephisto `self_registration_enabled=false`,
+Kalisto остаётся `true`.
+
+Пройдены 98 bot + 149 unit/API + 33 PostgreSQL + 9 Node проверок, всего 289.
+Финальный Mini App image повторно прошёл 149 тестов без сети. Полный HTTP workflow
+create/message/review/return/review/accept/reopen выполнен на изолированной копии
+реальной staging-БД с фактическим roster, фиктивным bot token и без внешней сети.
+Там же проверены unknown=403, чужой buyer-ticket=404 и запрет internal notes.
+На работающем стенде read-only HTTP smoke прошёл для всех десяти бизнес-аккаунтов;
+публичный health=200. Production-токены не использовались. Проверка не создавала
+тикетов и не отправляла Telegram-сообщений на работающем стенде. Реальный запуск
+через Telegram WebView пользователями остаётся ручной приёмкой.
+
+Код: `/home/vpnadmin/integration-task-manager-staging/source-mephisto` →
+`releases/20261125Tmephisto-buyers-abf43b0`. Основной `source` Kalisto не менялся.
+Выбор images: `/home/vpnadmin/integration-task-manager-staging/mephisto-images.yaml`;
+он используется вместе с прежним staging Compose и `staging.env`.
+Закрытый input roster: `/home/vpnadmin/.config/integration-task-manager-staging/mephisto-access.csv`.
+После редактирования CSV нужен явный dry-run/apply скрипта; актуальные права — в БД.
+Реальные IDs, имена и CSV не входят в Git.
+
+Backup/rehearsal receipts:
+`/home/vpnadmin/integration-task-manager-staging/backups/20261125-mephisto-buyers-abf43b0`.
+Сохранены `before.dump`, `before-cutover.dump`, прежние images/runtime metadata,
+restore/migration/roster/HTTP receipts, checksum artifacts. Временные PostgreSQL,
+preview web и сети тестов удалены. При сбое после активации используется fail-closed
+остановка Mephisto: старые образы не умеют ограничивать buyer и не являются
+безопасным автоматическим откатом. Детали — [MEPHISTO_BUYERS](MEPHISTO_BUYERS.md).
+
 ## Production Kalisto и Mephisto
 
 В 20:33 МСК проверен выпуск `a61847d` на `172.105.249.196`. Он включает первый
@@ -67,6 +113,6 @@ source links и runtime selection. Миграции `0018–0019` и польз�
   идемпотентные повторы, владение попытками outbox, безопасная диагностика.
 - `services/task-miniapp/scripts/outbox_status.py`: read-only агрегаты доставки.
 
-Режим баеров/закрытая выдача доступа ещё не внедрён. Публикация этих коммитов в
+В production режим баеров/закрытая выдача доступа ещё не внедрён. Публикация коммитов в
 GitHub в рамках данного выпуска не выполнялась; production собран из локального
 зафиксированного `a61847d`.
