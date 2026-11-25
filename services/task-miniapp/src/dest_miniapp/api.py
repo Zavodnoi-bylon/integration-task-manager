@@ -139,6 +139,7 @@ def create_app(
         return FileResponse(web_root / "index.html")
 
     async def authenticated(
+        request: Request,
         session_id: str | None = Cookie(default=None, alias=settings.session_cookie_name),
     ) -> Authenticated:
         if not session_id:
@@ -153,6 +154,11 @@ def create_app(
         if actor is None or not actor.active:
             await sessions.invalidate(session_id)
             raise HTTPException(status_code=403, detail="membership inactive")
+        if actor.is_buyer(settings.profile_key) and not (
+            request.url.path in {"/api/me", "/api/session", "/api/help", "/api/tickets"}
+            or request.url.path.startswith("/api/tickets/")
+        ):
+            raise AccessDenied("buyers have only ordinary tickets")
         return Authenticated(actor=actor, session=record)
 
     @app.exception_handler(ResourceNotFound)
@@ -251,15 +257,20 @@ def create_app(
                 "analytics": settings.analytics_url,
             } if (
                 settings.analytics_url
+                and not actor.is_buyer(settings.profile_key)
                 and actor.telegram_user_id in settings.analytics_allowed_user_ids
             ) else {},
             "capabilities": {
                 "analytics_compact": (
                     settings.analytics_compact_enabled
+                    and not actor.is_buyer(settings.profile_key)
                     and compact_client is not None
                     and actor.telegram_user_id in settings.analytics_allowed_user_ids
                 ),
                 "team_queue": actor.is_staff or actor.is_supervisor,
+                "create_destination": not actor.is_buyer(settings.profile_key),
+                "offer_drafts": not actor.is_buyer(settings.profile_key),
+                "tools": not actor.is_buyer(settings.profile_key),
                 "buying_flag": (
                     settings.profile_key == "kalisto" and actor.is_supervisor
                 ),
@@ -442,6 +453,8 @@ def create_app(
         if draft_id <= 0:
             raise ResourceNotFound
         _require_csrf(auth, csrf_token)
+        if auth.actor.is_buyer(settings.profile_key) and payload.type != "general":
+            raise AccessDenied("buyers can create only general tickets")
         _validate_destination_submission(settings.profile_key, payload)
         await gateway.get_draft(
             profile_key=settings.profile_key,
@@ -541,6 +554,8 @@ def create_app(
         idempotency_key: UUID = Header(alias="Idempotency-Key"),
     ):
         _require_csrf(auth, csrf_token)
+        if auth.actor.is_buyer(settings.profile_key) and payload.type != "general":
+            raise AccessDenied("buyers can create only general tickets")
         _validate_destination_submission(settings.profile_key, payload)
         advertiser = None
         cap = None
@@ -789,7 +804,8 @@ def create_app(
     @app.get("/api/help")
     async def help_content(auth: Authenticated = Depends(authenticated)):
         audience = "staff" if auth.actor.is_staff else "client"
-        filename = "FAQ_TECHNICIAN.md" if auth.actor.is_staff else "FAQ_CLIENT.md"
+        filename = ("FAQ_BUYER.md" if auth.actor.is_buyer(settings.profile_key)
+                    else "FAQ_TECHNICIAN.md" if auth.actor.is_staff else "FAQ_CLIENT.md")
         try:
             markdown = (help_root / "faq" / settings.profile_key / filename).read_text(encoding="utf-8").strip()
         except OSError as exc:

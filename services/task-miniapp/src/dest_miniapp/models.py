@@ -20,6 +20,10 @@ class Actor:
     display_name: str
     role: Role
     active: bool = True
+    access_kind: Literal["bdm", "buyer"] = "bdm"
+
+    def is_buyer(self, profile_key: str) -> bool:
+        return profile_key == "mephisto" and self.access_kind == "buyer"
 
     @property
     def is_staff(self) -> bool:

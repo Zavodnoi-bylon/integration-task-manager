@@ -61,6 +61,10 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                 actor_id, actor = await _actor(connection, context.profile_key,
                                                context.actor.telegram_user_id)
                 _same_role(context.actor, actor)
+                if actor.is_buyer(context.profile_key) and (
+                    aggregate.ticket_type != "general" or context.source_draft is not None
+                ):
+                    raise AccessDenied("buyers can create only general tickets")
                 if context.source_draft is not None:
                     draft = await (await connection.execute(
                         "SELECT status FROM ticketing.ticket_drafts "
@@ -226,6 +230,7 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     connection, idempotency, payload_hash, actor_id
                 )
                 if replay:
+                    await _visible_ticket(connection, command.profile_key, actor_id, actor, command.ticket_id)
                     return replay
                 ticket, snapshot = await _visible_ticket(
                     connection, command.profile_key, actor_id, actor,
@@ -280,6 +285,7 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     connection, idempotency, payload_hash, actor_id
                 )
                 if replay:
+                    await _visible_ticket(connection, command.profile_key, actor_id, actor, command.ticket_id)
                     return replay
                 ticket, snapshot = await _visible_ticket(
                     connection, command.profile_key, actor_id, actor,
@@ -340,20 +346,20 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
 
 async def _actor(connection, profile_key: str, telegram_user_id: int):
     row = await (await connection.execute(
-        """SELECT u.user_id,u.telegram_user_id,u.display_name,m.role,m.active
+        """SELECT u.user_id,u.telegram_user_id,u.display_name,m.role,m.active,m.access_kind
            FROM ticketing.telegram_users u JOIN ticketing.memberships m USING(user_id)
-           WHERE u.telegram_user_id=%s AND m.profile_key=%s AND m.active""",
+           WHERE u.telegram_user_id=%s AND m.profile_key=%s AND m.active FOR SHARE OF m""",
         (telegram_user_id, profile_key),
     )).fetchone()
     if row is None:
         raise AccessDenied("membership inactive")
     return int(row["user_id"]), Actor(
-        int(row["telegram_user_id"]), row["display_name"], row["role"], True
+        int(row["telegram_user_id"]), row["display_name"], row["role"], True, row["access_kind"]
     )
 
 
 def _same_role(request_actor: Actor, database_actor: Actor) -> None:
-    if request_actor.role != database_actor.role:
+    if (request_actor.role, request_actor.access_kind) != (database_actor.role, database_actor.access_kind):
         raise AccessDenied("membership changed")
 
 
@@ -380,6 +386,9 @@ async def _visible_ticket(connection, profile_key, actor_id, actor, ticket_id):
                   AND supervisor_membership.active
                   AND supervisor_membership.role='supervisor'
                   AND subordinate_membership.active
+                  AND (t.profile_key<>'mephisto' OR (
+                      subordinate_membership.access_kind='buyer' AND t.ticket_type_code='general'
+                  ))
             )
           )
         """
@@ -387,12 +396,25 @@ async def _visible_ticket(connection, profile_key, actor_id, actor, ticket_id):
     elif not actor.is_staff:
         owner_clause = " AND requester_user_id=%s"
         params.append(actor_id)
+    if actor.is_buyer(profile_key):
+        owner_clause += " AND ticket_type_code='general'"
     row = await (await connection.execute(
         "SELECT * FROM ticketing.tickets t WHERE ticket_id=%s AND profile_key=%s"
         + owner_clause + " FOR UPDATE", params,
     )).fetchone()
     if row is None:
         raise ResourceNotFound
+    team_managed = False
+    if profile_key == "mephisto" and actor.is_supervisor and row["requester_user_id"] != actor_id:
+        # Lock the active relationship and both memberships through the decision.
+        # Team removal/revocation is serialized with this transaction.
+        relation = await (await connection.execute(
+            "SELECT ticketing.lock_buyer_team_link(%s,%s,%s) AS allowed",
+            (profile_key, actor_id, row["requester_user_id"]),
+        )).fetchone()
+        if relation is None or not relation["allowed"] or row["ticket_type_code"] != "general":
+            raise ResourceNotFound
+        team_managed = True
     requester = await (await connection.execute(
         "SELECT telegram_user_id FROM ticketing.telegram_users WHERE user_id=%s",
         (row["requester_user_id"],),
@@ -402,6 +424,7 @@ async def _visible_ticket(connection, profile_key, actor_id, actor, ticket_id):
         ticket_type=row["ticket_type_code"], status=row["status_code"],
         author_telegram_user_id=int(requester["telegram_user_id"]),
         review_cycle=int(row["review_cycle"]), event_sequence=int(row["version"]),
+        team_managed=team_managed,
     )
 
 

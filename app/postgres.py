@@ -96,10 +96,13 @@ def ensure_user(tg_id: int, data_reg: str, user_name: str,
                 role: str, bot_key: str) -> None:
     username = user_name[1:] if user_name.startswith("@") else None
     with _get_pool().connection() as conn:
-        conn.execute(
-            "SELECT ticketing.register_member(%s,%s,%s,%s,%s,%s)",
-            (bot_key, tg_id, username, user_name, role, _aware(data_reg)),
-        )
+        try:
+            conn.execute(
+                "SELECT ticketing.register_member(%s,%s,%s,%s,%s,%s)",
+                (bot_key, tg_id, username, user_name, role, _aware(data_reg)),
+            )
+        except psycopg.errors.InsufficientPrivilege:
+            raise PermissionError("Self-registration is disabled") from None
 
 
 def sync_user_roles(bot_key: str, admin_ids: frozenset[int],
@@ -131,7 +134,7 @@ def sync_user_roles(bot_key: str, admin_ids: frozenset[int],
 def get_user_by_id(tg_id: int, bot_key: str | None = None) -> dict | None:
     query = (
         "SELECT u.telegram_user_id AS tg_id,u.first_seen_at AS data_reg,"
-        "u.display_name AS user_name,m.role,m.active,m.profile_key AS bot_key "
+        "u.display_name AS user_name,m.role,m.active,m.access_kind,m.profile_key AS bot_key "
         "FROM ticketing.telegram_users u JOIN ticketing.memberships m USING(user_id) "
         "WHERE u.telegram_user_id=%s"
     )
@@ -156,6 +159,7 @@ def get_user_by_id(tg_id: int, bot_key: str | None = None) -> dict | None:
         "user_name": row["user_name"],
         "role": row["role"],
         "active": row["active"],
+        "access_kind": row["access_kind"],
         "bot_key": row["bot_key"],
     }
 

@@ -197,6 +197,18 @@
 
   function renderIdentity() {
     $("#profile-name").textContent = state.me.profile.name;
+    const destinationAllowed = state.me.capabilities.create_destination !== false;
+    $$("input[name='ticket-type'][value='destination'], input[name='draft-ticket-type'][value='destination']").forEach((input) => {
+      input.disabled = !destinationAllowed;
+      input.closest("label").classList.toggle("hidden", !destinationAllowed);
+    });
+    if (!destinationAllowed) {
+      $("input[name='ticket-type'][value='general']").checked = true;
+      toggleCreateType();
+    }
+    $("#bottom-nav button[data-page='tools']").classList.toggle("hidden", state.me.capabilities.tools === false);
+    $("#bottom-nav").classList.toggle("buyer-mode", !destinationAllowed);
+    $("#drafts-panel").classList.toggle("hidden", state.me.capabilities.offer_drafts === false);
     const analyticsUrl = state.me.links?.analytics || "";
     const analyticsAvailable = Boolean(analyticsUrl);
     const compactAvailable = Boolean(state.me.capabilities.analytics_compact);
@@ -249,6 +261,8 @@
   }
 
   function navigate(page) {
+    if ((page === "tools" && state.me.capabilities.tools === false) ||
+        (page === "summary" && !state.me.capabilities.analytics_compact)) return;
     state.page = page;
     state.currentTicket = null;
     $("#bottom-nav").classList.remove("hidden");
@@ -261,7 +275,7 @@
     if (hasBack) tg?.BackButton?.show(); else tg?.BackButton?.hide();
     const copy = {
       tickets: ["Все задачи", "Тикеты, переписка и история работы"],
-      create: ["Новый тикет", "Обычная задача или Destination"],
+      create: ["Новый тикет", state.me.capabilities.create_destination === false ? "Обычная задача" : "Обычная задача или Destination"],
       tools: ["Инструменты", "Шаблоны и данны команды"],
       summary: ["Сводка", "Операционная аналитика TheRaw"],
     };
@@ -271,8 +285,8 @@
     }
     if (page === "tickets") loadTickets();
     if (page === "create") {
-      loadAdvertisers(true);
-      loadDrafts();
+      if (state.me.capabilities.create_destination !== false) loadAdvertisers(true);
+      if (state.me.capabilities.offer_drafts !== false) loadDrafts();
     }
     if (page === "tools") {
       loadHelp();
@@ -559,8 +573,8 @@
     const staff = state.me.capabilities.technical_actions;
     if (ticket.status === "open" && staff && ticket.ticket_type === "general") return '<button class="primary-button" data-action="submit-review">Отправить на проверку</button>';
     if (ticket.status === "open" && staff && ticket.ticket_type === "destination") return '<button class="primary-button" data-action="complete">Завершить Destination</button>';
-    if (ticket.status === "review" && ticket.is_author) return '<button class="primary-button" data-action="accept">Принять работу</button><button class="secondary-button" data-action="return">Вернуть на доработку</button>';
-    if (ticket.status === "completed" && ticket.is_author) return '<button class="secondary-button" data-action="reopen">Возобновить задачу</button>';
+    if (ticket.status === "review" && (ticket.is_author || ticket.can_manage_workflow)) return '<button class="primary-button" data-action="accept">Принять работу</button><button class="secondary-button" data-action="return">Вернуть на доработку</button>';
+    if (ticket.status === "completed" && (ticket.is_author || ticket.can_manage_workflow)) return '<button class="secondary-button" data-action="reopen">Возобновить задачу</button>';
     return "";
   }
 
@@ -882,6 +896,7 @@
   }
 
   async function loadImportantComments() {
+    if (state.me.capabilities.create_destination === false) return;
     try {
       state.importantComments = await api("/api/destination-comments");
     } catch (_) {

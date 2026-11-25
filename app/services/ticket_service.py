@@ -80,13 +80,16 @@ class TicketService:
             raise AccessDeniedError("Membership is inactive")
         registered_at_value = self.repository.timestamp(registered_at)
         role = self.role_for(tg_id)
-        user = self.repository.register_user(
-            profile_key=self.settings.bot_key,
-            telegram_user_id=tg_id,
-            registered_at=registered_at_value,
-            display_name=display_name,
-            role=role,
-        )
+        try:
+            user = self.repository.register_user(
+                profile_key=self.settings.bot_key,
+                telegram_user_id=tg_id,
+                registered_at=registered_at_value,
+                display_name=display_name,
+                role=role,
+            )
+        except PermissionError:
+            raise AccessDeniedError("Registration is disabled") from None
         if not user.active:
             raise AccessDeniedError("Membership is inactive")
         return user

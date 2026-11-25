@@ -157,7 +157,7 @@ class PostgresMiniAppGateway:
                     await connection.execute(
                         """
                         SELECT u.user_id,u.telegram_user_id,u.display_name,
-                               m.role,m.active
+                               m.role,m.active,m.access_kind
                         FROM ticketing.telegram_users u
                         JOIN ticketing.memberships m USING (user_id)
                         WHERE u.telegram_user_id=%s AND m.profile_key=%s
@@ -174,6 +174,12 @@ class PostgresMiniAppGateway:
                             (identity.username, identity.display_name, row["user_id"]),
                         )
                     return _actor(row)
+                policy = await (await connection.execute(
+                    "SELECT ticketing.profile_registration_open(%s) AS self_registration_enabled",
+                    (profile_key,),
+                )).fetchone()
+                if policy is None or not policy["self_registration_enabled"]:
+                    raise AccessDenied("self-registration disabled")
                 user = await (
                     await connection.execute(
                         """
@@ -220,7 +226,7 @@ class PostgresMiniAppGateway:
             row = await (
                 await connection.execute(
                     """
-                    SELECT u.telegram_user_id,u.display_name,m.role,m.active
+                    SELECT u.telegram_user_id,u.display_name,m.role,m.active,m.access_kind
                     FROM ticketing.telegram_users u
                     JOIN ticketing.memberships m USING (user_id)
                     WHERE u.telegram_user_id=%s AND m.profile_key=%s
@@ -235,6 +241,8 @@ class PostgresMiniAppGateway:
     ) -> Page[TicketSummary]:
         self._profile(profile_key)
         where = ["t.profile_key=%s"]
+        if actor.is_buyer(profile_key):
+            where.append("t.ticket_type_code='general'")
         params: list[Any] = [profile_key]
         if query.scope == "mine":
             where.append("requester.telegram_user_id=%s")
@@ -259,6 +267,9 @@ class PostgresMiniAppGateway:
                       AND supervisor_membership.active
                       AND supervisor_membership.role='supervisor'
                       AND subordinate_membership.active
+                      AND (t.profile_key<>'mephisto' OR (
+                          subordinate_membership.access_kind='buyer' AND t.ticket_type_code='general'
+                      ))
                       AND supervisor_user.telegram_user_id=%s
                 )
                 """
@@ -423,6 +434,9 @@ class PostgresMiniAppGateway:
                           AND supervisor_membership.active
                           AND supervisor_membership.role='supervisor'
                           AND subordinate_membership.active
+                          AND (t.profile_key<>'mephisto' OR (
+                              subordinate_membership.access_kind='buyer' AND t.ticket_type_code='general'
+                          ))
                           AND supervisor_user.telegram_user_id=%s
                     )
                 )
@@ -431,6 +445,8 @@ class PostgresMiniAppGateway:
         elif not actor.is_staff:
             visibility = " AND requester.telegram_user_id=%s"
             params.append(actor.telegram_user_id)
+        if actor.is_buyer(profile_key):
+            visibility += " AND t.ticket_type_code='general'"
         async with self._database.pool.connection() as connection:
             row = await (
                 await connection.execute(
@@ -468,6 +484,9 @@ class PostgresMiniAppGateway:
             **summary,
             "description": row["description"],
             "is_author": row["requester_telegram_id"] == actor.telegram_user_id,
+            "can_manage_workflow": row["requester_telegram_id"] == actor.telegram_user_id or (
+                profile_key == "mephisto" and actor.is_supervisor and row["ticket_type_code"] == "general"
+            ),
             "conversation": public,
         }
         if not actor.is_staff:
@@ -848,7 +867,7 @@ JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
 
 def _actor(row: dict[str, Any]) -> Actor:
     return Actor(
-        int(row["telegram_user_id"]), row["display_name"], row["role"], row["active"]
+        int(row["telegram_user_id"]), row["display_name"], row["role"], row["active"], row["access_kind"]
     )
 
 

@@ -10,6 +10,7 @@ from typing import Literal, Protocol, TypeAlias
 from uuid import UUID
 
 from .domain import (
+    ActionForbidden,
     EventDraft,
     EventKind,
     MessagePlan,
@@ -319,6 +320,10 @@ class TicketWorkflow:
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def create_ticket(self, command: CreateTicketCommand) -> MutationResult:
+        if command.actor.is_buyer(command.profile_key) and (
+            command.ticket_type != "general" or command.source_draft is not None
+        ):
+            raise ActionForbidden("buyers can create only general tickets")
         idempotency = _idempotency_scope(command, "create_ticket")
         payload_hash = _payload_hash(command)
         reservation = await self._idempotency_reservations.acquire(

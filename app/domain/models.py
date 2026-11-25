@@ -12,6 +12,7 @@ class UserRecord:
     role: str
     bot_key: str
     active: bool = True
+    access_kind: str = "bdm"
 
     @classmethod
     def from_mapping(cls, row: Mapping) -> UserRecord:
@@ -22,6 +23,7 @@ class UserRecord:
             role=str(row.get("role") or "client"),
             bot_key=str(row.get("bot_key") or "default"),
             active=bool(row.get("active", True)),
+            access_kind=str(row.get("access_kind") or "bdm"),
         )
 
 

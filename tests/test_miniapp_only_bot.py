@@ -1,8 +1,9 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from aiogram import Bot
 from aiogram.types import CallbackQuery, Chat, Message, MessageOriginUser, Update, User
@@ -20,6 +21,28 @@ NOW = datetime.now(UTC)
 
 
 class MiniAppOnlyBotTests(unittest.IsolatedAsyncioTestCase):
+    async def test_closed_enrollment_denial_is_safe_in_start_and_forward(self):
+        service, dispatcher = self.runtime("mephisto")
+        with patch.object(self.repository, "register_user", side_effect=PermissionError("closed")):
+            for index, message in enumerate((self.message('/start', user_id=999),
+                self.message('Offer', user_id=999, forward_origin=MessageOriginUser(
+                    type='user',date=NOW,sender_user=User(id=9999,is_bot=False,first_name='Source')))),1):
+                await dispatcher.feed_update(self.bot,Update(update_id=index,message=message))
+        self.assertIsNone(service.get_user(999))
+        self.assertFalse(service.finalize_due_forward_batches(NOW + timedelta(minutes=1)))
+
+    async def test_buyer_forward_and_comment_do_not_create_offer_drafts(self):
+        service, dispatcher = self.runtime("mephisto")
+        original = self.repository.get_user
+        def buyer(profile, uid):
+            user = original(profile, uid)
+            return replace(user, access_kind='buyer') if user and uid == 100 else user
+        with patch.object(self.repository, "get_user", side_effect=buyer):
+            await dispatcher.feed_update(self.bot,Update(update_id=1,message=self.message('Comment')))
+            await dispatcher.feed_update(self.bot,Update(update_id=2,message=self.message('Offer',forward_origin=MessageOriginUser(
+                type='user',date=NOW,sender_user=User(id=999,is_bot=False,first_name='Source')))))
+        self.assertFalse(service.finalize_due_forward_batches(NOW + timedelta(minutes=1)))
+
     async def asyncSetUp(self):
         handle, self.path = tempfile.mkstemp(suffix=".sqlite3")
         os.close(handle)

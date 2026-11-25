@@ -2,6 +2,12 @@
 
 Profile всегда определяется server instance. Все права ограничены текущим profile.
 
+Mephisto buyer-режим и закрытая регистрация описаны в
+[MEPHISTO_BUYERS](../../../docs/MEPHISTO_BUYERS.md). При включённой policy баер
+получает только собственные general-тикеты; supervisor может принимать, возвращать
+и возобновлять general своей активной команды. Ниже — базовые BDM/staff права,
+которые не предоставляются buyer автоматически. Kalisto сохраняет прежние правила.
+
 | Операция | client | supervisor | technician | admin |
 |---|---:|---:|---:|---:|
 | Зарегистрироваться в текущем profile | да | да | да | да |
@@ -37,7 +43,8 @@ Mini App не нужно. Assign, priority, tags, SLA, delete, edit и attachmen
 - staff-role не создаётся из client onboarding;
 - supervisor не является staff, не видит internal history и получает команду
   только через profile-scoped связи в PostgreSQL;
-- supervisor сохраняет author-only действия только на собственных тикетах;
+- Kalisto supervisor сохраняет author-only действия только на собственных тикетах;
+  Mephisto supervisor также принимает решения по general закреплённых баеров;
 - «Выдано баингу» — отдельный business-флаг Kalisto, а не статус тикета:
   хранится только текущее значение без автора, времени, истории, internal note,
   event и notification; поставить его можно на завершённый Destination, снять —

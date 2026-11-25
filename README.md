@@ -7,6 +7,7 @@
 офферы в черновики. Старые чатовые действия отключены, включая ранее выданные кнопки.
 Подробности и порядок миграции — [MINIAPP_ONLY_CHAT](docs/MINIAPP_ONLY_CHAT.md).
 Проверенный production release, состояние сервисов, backup и откат — [STATUS](docs/STATUS.md).
+Тестовый режим доступа баеров Mephisto — [MEPHISTO_BUYERS](docs/MEPHISTO_BUYERS.md).
 Надёжность submit черновиков и доставки уведомлений, миграция `0019` и безопасная
 диагностика очереди — [RELIABILITY_FIXES_20261125](docs/RELIABILITY_FIXES_20261125.md).
 

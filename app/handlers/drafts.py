@@ -45,13 +45,16 @@ async def create_draft_from_forward(
         )
         return
     try:
-        ticket_service.register_user(
+        user = ticket_service.register_user(
             tg_id=message.from_user.id,
             display_name=telegram_display_name(message.from_user),
             registered_at=message.date,
         )
     except AccessDeniedError:
         await message.answer(ACCESS_DENIED_TEXT)
+        return
+    if ticket_service.settings.bot_key == "mephisto" and user.access_kind == "buyer":
+        await message.answer("Создайте обычную задачу в Mini App через меню бота.")
         return
     origin_type, origin_name, origin_date = forwarded_origin_metadata(
         message.forward_origin
@@ -83,13 +86,16 @@ async def remember_forward_comment(
     if not body or body.startswith("/"):
         return
     try:
-        ticket_service.register_user(
+        user = ticket_service.register_user(
             tg_id=message.from_user.id,
             display_name=telegram_display_name(message.from_user),
             registered_at=message.date,
         )
     except AccessDeniedError:
         await message.answer(ACCESS_DENIED_TEXT)
+        return
+    if ticket_service.settings.bot_key == "mephisto" and user.access_kind == "buyer":
+        await message.answer("Создайте обычную задачу в Mini App через меню бота.")
         return
     ticket_service.save_draft_intake(
         author_id=message.from_user.id,

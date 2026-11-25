@@ -71,6 +71,7 @@ class TicketSnapshot:
     author_telegram_user_id: int
     review_cycle: int = 0
     event_sequence: int = 0
+    team_managed: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,10 @@ def plan_transition(
 ) -> TransitionPlan:
     clean_reason = reason.strip() if reason else None
     is_author = actor.telegram_user_id == ticket.author_telegram_user_id
+    can_decide = is_author or (
+        ticket.profile_key == "mephisto" and ticket.ticket_type == "general"
+        and actor.is_supervisor and ticket.team_managed
+    )
     next_sequence = ticket.event_sequence + 1
 
     if action is WorkflowAction.SUBMIT_REVIEW:
@@ -153,7 +158,7 @@ def plan_transition(
         )
 
     if action is WorkflowAction.ACCEPT:
-        _require_author(actor, is_author)
+        _require_author(actor, can_decide)
         _require(ticket.ticket_type == "general" and ticket.status == "review")
         return TransitionPlan(
             new_status="completed",
@@ -175,7 +180,7 @@ def plan_transition(
         )
 
     if action is WorkflowAction.RETURN:
-        _require_author(actor, is_author)
+        _require_author(actor, can_decide)
         _require(ticket.ticket_type == "general" and ticket.status == "review")
         clean_reason = _require_reason(clean_reason)
         return TransitionPlan(
@@ -219,7 +224,7 @@ def plan_transition(
         )
 
     if action is WorkflowAction.REOPEN:
-        _require_author(actor, is_author)
+        _require_author(actor, can_decide)
         _require(ticket.status == "completed")
         clean_reason = _require_reason(clean_reason)
         return TransitionPlan(
