@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from psycopg.errors import InsufficientPrivilege
 
 from .auth import InitDataError, verify_init_data
 from .analytics_compact import (
@@ -168,6 +169,16 @@ def create_app(
     @app.exception_handler(AccessDenied)
     async def access_denied_handler(_request: Request, _exc: AccessDenied):
         return _error_response(403, "operation forbidden")
+
+    @app.exception_handler(InsufficientPrivilege)
+    async def registration_denied_handler(_request: Request, exc: InsufficientPrivilege):
+        # The database gate also covers old clients and concurrent registration.
+        # Do not expose PostgreSQL diagnostics or turn an authorization denial
+        # into a retryable 500 error.
+        reason = exc.diag.message_primary or str(exc)
+        if reason in {"profile_approval_required", "self_registration_disabled"}:
+            return _error_response(403, "access not approved")
+        return _error_response(503, "backend temporarily unavailable")
 
     @app.exception_handler(ActionForbidden)
     async def action_forbidden_handler(_request: Request, _exc: ActionForbidden):
