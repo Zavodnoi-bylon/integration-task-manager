@@ -1,6 +1,6 @@
 # Проверенное состояние — 28 ноября 2026
 
-## Дата создания в карточке — подготовлено, ещё не deployed
+## Дата создания в карточке — production, 28 ноября
 
 Code `5e6093d` добавляет в карточку обычной задачи и Destination строку
 «Дата создания: ДД.ММ.ГГГГ, ЧЧ:ММ МСК» перед действиями. Источник — существующий
@@ -13,9 +13,15 @@ checks в изолированном Linux-контейнере. Candidate image
 `dest-bot-miniapp:20261128-ticket-date-5e6093d`; source:
 `/home/teamactivity/integration-task-manager/releases/20261128Tticket-date-5e6093d`.
 Build/test metadata: `/home/teamactivity/maintenance/ticket-date-5e6093d`.
-Автоматическая проверка потребовала явное подтверждение перезапуска четырёх
-production Mini App services. Подтверждение запрошено; деплоя ещё нет, все 20
-контейнеров из snapshot сохранили IDs/restart counts. Активный release ниже.
+Автоматическая проверка потребовала явное подтверждение production-обновления;
+пользователь разрешил обновить оба Mini App. Выложен указанный image, обновлены
+Mini App runtime selector и source alias; четыре web/worker healthy, restarts=0.
+Остальные 16 контейнеров из snapshot сохранили IDs/restart counts. Публичные
+JS/CSS обоих профилей побайтно совпадают с release, Cache-Control=no-store;
+HTTPS health — 200. Все значения env совпали с прежними (сравнение по ключам).
+Прошли 21 UI asset check и ранее указанные 9 Node проверок. Backend, БД,
+права доступа и Telegram polling ботов не менялись. Receipt: `verified.json`
+в указанном backup. Для загруженного ранее интерфейса нужно переоткрыть Mini App.
 
 ## Production: закрытый доступ обоих ботов — 13:00 МСК
 
