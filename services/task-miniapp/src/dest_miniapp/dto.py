@@ -62,6 +62,7 @@ class TicketSummary(StrictOutput):
 class ClientTicketDetail(TicketSummary):
     description: str
     is_author: bool
+    author_display_name: str = Field(min_length=1, max_length=128)
     can_manage_workflow: bool = False
     conversation: list[PublicConversationMessage]
 

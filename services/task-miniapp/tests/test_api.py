@@ -375,6 +375,7 @@ def ticket_detail(ticket_id: int) -> dict[str, Any]:
         "description_preview": "Preview",
         "description": "Description",
         "is_author": True,
+        "author_display_name": "Ticket creator",
         "created_at": now,
         "updated_at": now,
         "closed_at": None,

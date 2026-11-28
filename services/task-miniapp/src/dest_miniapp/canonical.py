@@ -484,6 +484,7 @@ class PostgresMiniAppGateway:
             **summary,
             "description": row["description"],
             "is_author": row["requester_telegram_id"] == actor.telegram_user_id,
+            "author_display_name": row["requester_display_name"],
             "can_manage_workflow": row["requester_telegram_id"] == actor.telegram_user_id or (
                 profile_key == "mephisto" and actor.is_supervisor and row["ticket_type_code"] == "general"
             ),
@@ -822,6 +823,7 @@ SELECT t.ticket_id,t.ticket_number,t.status_code,t.ticket_type_code,t.title,t.de
        t.important_comment,t.new_advertiser,
        t.created_at,t.updated_at,t.closed_at,requester.telegram_user_id
        AS requester_telegram_id,
+       requester.display_name AS requester_display_name,
        EXISTS (
            SELECT 1 FROM ticketing.ticket_buying_flags buying
            WHERE buying.ticket_id=t.ticket_id

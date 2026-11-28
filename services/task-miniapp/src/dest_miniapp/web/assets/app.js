@@ -532,7 +532,10 @@
     $("#ticket-detail").innerHTML = `
       <header class="detail-head">
         <div class="ticket-meta"><span>#${publicTicketNumber(ticket)}</span>${statusBadge(ticket.status)}</div>
-        ${ticketCreationTime(ticket.created_at)}
+        <div class="ticket-context">
+          ${ticketCreationTime(ticket.created_at)}
+          <p class="ticket-author">Автор: ${escapeHtml(ticket.author_display_name || "Не указан")}</p>
+        </div>
         <div class="action-row detail-action-row">${buyingFlagButton(ticket)}${actionButtons(ticket)}</div>
         ${destination}
       </header>

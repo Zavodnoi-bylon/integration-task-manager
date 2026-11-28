@@ -699,6 +699,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ticket_id=created.ticket_id,
         )
         self.assertFalse(hasattr(client_view, "internal_history"))
+        self.assertEqual(client_view.author_display_name, "Client")
         self.assertEqual(len(client_view.conversation), 1)
 
         staff_view = await gateway.get_ticket_view(
@@ -706,12 +707,43 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ticket_id=created.ticket_id,
         )
         self.assertEqual(len(staff_view.internal_history), 1)
+        self.assertEqual(staff_view.author_display_name, "Client")
         with self.assertRaises(ResourceNotFound):
             await gateway.get_ticket_view(
                 profile_key="kalisto",
                 actor=Actor(101, "Other client", "client"),
                 ticket_id=created.ticket_id,
             )
+
+    async def test_general_ticket_exposes_requester_to_staff_without_conversation(self):
+        workflow = TicketWorkflow(
+            PostgresTicketMutationUow(self.db, technical_actor_telegram_id=200),
+            advertisers=Catalog(), destination_formatter=Formatter(),
+            idempotency_reservations=PostgresIdempotencyReservations(self.db),
+        )
+        async with self.db.pool.connection() as connection:
+            for uid, role, name in ((100, "client", "Client"), (200, "technician", "Tech")):
+                await connection.execute(
+                    "SELECT ticketing.register_member('mephisto',%s,NULL,%s,%s,now())",
+                    (uid, name, role),
+                )
+        for index, profile in enumerate(("kalisto", "mephisto"), start=1):
+            with self.subTest(profile=profile):
+                created = await workflow.create_ticket(CreateTicketCommand(
+                    profile, Actor(100, "Client", "client"), UUID(int=index),
+                    "general", "Task without comments",
+                ))
+                gateway = PostgresMiniAppGateway(
+                    self.db, profile_key=profile, profile_name=profile,
+                    advertiser_catalog=EmptyCatalog(), postback_service=EmptyPostbacks(),
+                )
+                detail = await gateway.get_ticket_view(
+                    profile_key=profile, actor=Actor(200, "Tech", "technician"),
+                    ticket_id=created.ticket_id,
+                )
+                self.assertEqual(detail.author_display_name, "Client")
+                self.assertFalse(detail.is_author)
+                self.assertEqual(detail.conversation, [])
 
     async def test_buying_flag_is_current_state_without_audit(self):
         admin_db = PostgresDatabase(DSN, min_size=1, max_size=1)
