@@ -1,5 +1,46 @@
 # Проверенное состояние — 28 ноября 2026
 
+## Production: закрытый доступ обоих ботов — 13:00 МСК
+
+По поручению владельца production Kalisto и Mephisto требуют явного одобрения
+Telegram ID. Независимые списки: Kalisto — 7 ID; Mephisto — 7 основных и 8 баеров.
+Источник разрешений — `ticketing.approved_profile_users`, а не факт прежней
+саморегистрации или отдельный список аналитики. Реальные списки остаются вне Git.
+Порядок выдачи/отзыва: [ACCESS_APPROVAL](ACCESS_APPROVAL.md).
+
+DB gate установлен до обновления приложений и проверен на настоящем восстановлении.
+Неодобренные memberships деактивированы, их сессии удалены. Триггер блокирует новую
+регистрацию и повторную активацию, в том числе прежним кодом. Runtime роли не могут
+редактировать allowlist. Fingerprints всех тикетов и сообщений до/после совпали.
+
+Установлен code `d94a465` (ветка `codex/prod-approved-access`), application code
+основного локального checkout синхронизирован через `c2a6379`. Images:
+`integration-task-manager:20261128-approved-d94a465` и
+`dest-bot-miniapp:20261128-approved-d94a465`, dependency layers сохранены, сборка без
+сети. Применена миграция `0020`: Mephisto self-registration=false; 2 supervisor,
+8 buyer-client, 16 связей. Двум дополнительным одобренным пользователям выдано
+обычное клиентское членство, без повышения роли. Баерам — только свои general
+tickets, без Destination, ПБ и аналитики. Отказ регистрации возвращает HTTP 403.
+
+98 bot + 151 API/unit + 33 PostgreSQL + 9 Node = **291 passed**. Migration, полный
+allowlist и roster проверены на отдельном восстановлении production dump. После
+cutover все 6 bot/web/worker работают, четыре web/worker healthy, restarts=0.
+Публичные health обоих профилей — 200, анонимный API — 401, подписанные входы
+постороннего и отозванного ID — 403 без cookie. Проверены все 15 участников
+Mephisto через HTTP app с реальной БД и сессиями только в памяти: 8 buyer,
+2 supervisor, 5 остальных разрешённых. Живые сессии при smoke не ротировались;
+тикеты/сообщения не создавались. Остальные 14 контейнеров из snapshot сохранили
+IDs/restart counts. Explorer, AIO, отдельная аналитика и staging не менялись.
+
+Source: `/home/teamactivity/integration-task-manager/releases/20261128Tapproved-access-d94a465`;
+оба `source` symlinks и runtime selectors обновлены. Backup первичного закрытия:
+`/home/teamactivity/maintenance/approved-access-20261128T095108Z`. Release backup:
+`/home/teamactivity/maintenance/approved-access-release-d94a465` — private config,
+`before-release.dump`, `rehearsed.json`, `cutover.json`, `verified.json`.
+В profile env изменены только ADMIN_USERS/TECHNICIAN_USERS по утверждённым спискам;
+analytics handoff параметры сохранены. Откат не должен снимать gate или возвращать
+buyer полный интерфейс. Git push не выполнялся.
+
 ## Исправление назначения тестового бота — 28 ноября 2026
 
 Пользовательская проверка выявила неверный выбор Telegram-бота в выпуске 25 ноября:
