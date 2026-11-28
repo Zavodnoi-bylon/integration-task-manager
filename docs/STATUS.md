@@ -1,5 +1,22 @@
 # Проверенное состояние — 28 ноября 2026
 
+## Дата создания в карточке — подготовлено, ещё не deployed
+
+Code `5e6093d` добавляет в карточку обычной задачи и Destination строку
+«Дата создания: ДД.ММ.ГГГГ, ЧЧ:ММ МСК» перед действиями. Источник — существующий
+`created_at`, не `updated_at`; year и Europe/Moscow заданы явно. Строка переносится
+на мобильном экране. Backend, БД и access policy не менялись.
+
+Прошли 9 Node-регрессий, отдельная проверка реального render для двух профилей/типов
+с timezone клиента America/Los_Angeles и переходом года, syntax check и UI asset
+checks в изолированном Linux-контейнере. Candidate image:
+`dest-bot-miniapp:20261128-ticket-date-5e6093d`; source:
+`/home/teamactivity/integration-task-manager/releases/20261128Tticket-date-5e6093d`.
+Build/test metadata: `/home/teamactivity/maintenance/ticket-date-5e6093d`.
+Автоматическая проверка потребовала явное подтверждение перезапуска четырёх
+production Mini App services. Подтверждение запрошено; деплоя ещё нет, все 20
+контейнеров из snapshot сохранили IDs/restart counts. Активный release ниже.
+
 ## Production: закрытый доступ обоих ботов — 13:00 МСК
 
 Дополнение в 13:13 МСК: по прямому поручению владельца в Kalisto добавлен его
