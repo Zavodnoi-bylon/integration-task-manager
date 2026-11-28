@@ -7,7 +7,49 @@
 должен тестироваться через `@experementa1_bot`. Старое постоянное соответствие
 `BOT_KEY → username` в Mini App README было ошибочным. Предыдущий раздел ниже
 сохраняет факты развёртывания и API-проверок, но не является подтверждением
-корректного входа через Telegram. Перенос в нужный бот ещё не выполнен.
+корректного входа через Telegram. На момент выявления ошибки перенос ещё не был выполнен.
+
+**Исправлено 28 ноября:** прежний SSH host key подтвердил, что новый IP стенда —
+`45.89.106.75`. Локальные `aeza179`/`backup179` обновлены с сохранением проверки
+прежнего ключа (`HostKeyAlias 193.32.8.179`), backup SSH config сохранён на ПК.
+Изменений сети/sshd внутри ОС VPS не потребовалось.
+
+Task Manager теперь работает в `@experementa1_bot`, backend profile — **mephisto**.
+Для этого переиспользованы три основных staging services с историческими именами
+`kalisto-bot`, `kalisto-web`, `kalisto-worker`; все три используют проверенный code
+`abf43b0` и images `*:staging-mephisto-buyers-abf43b0`. Старый тестовый Kalisto больше
+не является профилем этого тестового входа. Production Kalisto не изменён.
+Три ошибочно привязанных Task Manager services `mephisto-*` остановлены, restart=no.
+Отдельные `team-activity-analytics-staging-*` продолжают работать без изменений.
+
+Перед запуском сделан staging dump, snapshots config/menu/container IDs и проверен
+roster: 2 BDM, 8 buyer, 16 связей, 1 прежний admin. Новые staff memberships не
+потребовались. Первый cutover остановлен readiness-проверкой: technician list не
+может быть пустым при admin-only конфигурации, а старые health probes слота были
+неприменимы к новому image. Восстановлено поддерживаемое пересечение admin/technician
+для существующего технического получателя, использованы здоровые probes Mephisto;
+перед повтором load_settings проверен в offline контейнере. Новых прав не выдавалось.
+
+Наблюдаемо после исправления: 3 services running/healthy, restarts=0; getMe строго
+`experementa1_bot`; public `/healthz` возвращает `profile=mephisto`; публичный JS
+совпадает с release, Cache-Control=no-store. Проверены все 10 бизнес-пользователей
+через настоящий staging HTTP API и их memberships через bot repository. Тикеты и
+сообщения при проверке не создавались. Все наблюдавшиеся default/per-user menu
+buttons **обоих** ботов остались прежними. Config, image, container IDs и restart
+counts двух analytics containers не менялись; остальные 10 контейнеров сохранили ID.
+Root bot получает явный MINIAPP_URL правильного Task Manager, а не выбирает другую
+Mini App через menu lookup. Analytics handoff settings основного тестового бота
+сохранены; отдельная аналитика не перенастраивалась. Production не затрагивался.
+
+Активный private Compose:
+`/home/vpnadmin/integration-task-manager-staging/task-manager-test.compose.json`
+(`0600`, содержит env, не печатать и не добавлять в Git). Управление только тремя
+Task Manager services: `task-manager-test.sh`; исходники: `task-manager-test-source`.
+Прежние `kalisto.env`, `mephisto.env` и общий staging Compose не переписывались.
+Backup и receipts: `backups/20261128-experementa1-mephisto-rebind`, в том числе
+`rebind-verified.json`, `roles-http-verified.json`, `before-rebind.dump` и исходные
+private snapshots. При будущих обновлениях не запускать отставленные services
+с токеном отдельной аналитики и не использовать старый общий source для тестового входа.
 
 На скриншоте `/start` отклонён Task Manager, а menu button открывает оболочку
 отдельной аналитики, которая также показывает отказ в доступе к данным. Проверка
@@ -16,11 +58,9 @@ Task Manager не управляет авторизацией другого с�
 
 28 ноября прямой SSH `193.32.8.179:22` не отвечает. Не сработали также маршруты
 через два доступных SSH-сервера; TCP-проверка с Hit0 подтвердила timeout на порту 22.
-Уточнение актуального доступа запрошено у владельца. Remote config, токены, menu
-buttons и сервисы в этой проверке не менялись. Следующий шаг после восстановления
-доступа: перепроверить bot identity/menu URL/profile binding, сохранить backup,
-устранить конкурирующий polling и привязать Mephisto buyer-режим к тестовому
-Task Manager с сохранением отдельной аналитики. Production не затрагивать.
+Уточнение актуального доступа было запрошено у владельца. До установления нового IP remote config, токены, menu
+buttons и сервисы не менялись. После восстановления доступа перенос выполнен
+и проверен, как описано выше.
 
 ## Тестовый Mephisto: баеры и общая команда — 22:47 МСК
 
