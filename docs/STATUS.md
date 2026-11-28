@@ -1,5 +1,33 @@
 # Проверенное состояние — 28 ноября 2026
 
+## Автор рядом с датой — production, 28 ноября
+
+Code `8fad42b` добавляет `author_display_name` в detail DTO из requester записи
+`telegram_users`, не из переписки. В карточке обоих профилей автор расположен
+рядом с датой, на узком экране переносится. Имя экранируется. Изменение действует
+для general и Destination, включая задачи без публичных сообщений.
+
+Пройдены 151 API/unit + 34 PostgreSQL + 9 Node = 194 проверки; дополнительно
+проверен render имени с HTML и пустой перепиской для обоих профилей/типов.
+На production HTTP handler с реальными memberships и сессиями в памяти подтвердил
+совпадение автора с requester; живые сессии не ротировались, smoke не создавал
+тикеты/сообщения. В Kalisto проверена также пустая переписка.
+
+Image `dest-bot-miniapp:20261128-ticket-author-8fad42b`; source:
+`/home/teamactivity/integration-task-manager/releases/20261128Tticket-author-8fad42b`.
+Mini App source alias/runtime selector обновлены; четыре web/worker healthy,
+restarts=0. Остальные 16 контейнеров и все env значения сохранены. Схема БД,
+allowlist, роли и Telegram polling не менялись. Публичные JS/CSS совпадают с
+release, health обоих профилей 200. Backup и receipt:
+`/home/teamactivity/maintenance/ticket-author-8fad42b/verified.json`.
+
+Отдельно по прямому поручению владельца удалён только Kalisto #77. До удаления
+сохранены полный PG dump, его checksum/list check и snapshot заблокированного
+aggregate. Удалены 1 тикет, 1 сообщение, 2 события и 6 outbox строк. Остальные
+агрегаты и profile counters совпали до/после в транзакции; номера не переиспользованы.
+Idempotency записи сохранены. Новый API возвращает удалённому тикету 404.
+Private backup/receipt: `/home/teamactivity/maintenance/delete-kalisto-77-20261128T134130Z`.
+
 ## Дата создания в карточке — production, 28 ноября
 
 Code `5e6093d` добавляет в карточку обычной задачи и Destination строку
