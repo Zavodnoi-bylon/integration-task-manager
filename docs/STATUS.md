@@ -2,6 +2,12 @@
 
 ## Production: закрытый доступ обоих ботов — 13:00 МСК
 
+Дополнение в 13:13 МСК: по прямому поручению владельца в Kalisto добавлен его
+собственный аккаунт, восстановлена прежняя роль admin. Сейчас одобрено 8 ID;
+активная membership, оба profile env и закрытый CSV согласованы. Обновлены только
+три Kalisto services на прежних images; остальные 17 контейнеров не менялись.
+Backup/receipt: `/home/teamactivity/maintenance/kalisto-owner-access-20261128T101323Z`.
+
 По поручению владельца production Kalisto и Mephisto требуют явного одобрения
 Telegram ID. Независимые списки: Kalisto — 7 ID; Mephisto — 7 основных и 8 баеров.
 Источник разрешений — `ticketing.approved_profile_users`, а не факт прежней
