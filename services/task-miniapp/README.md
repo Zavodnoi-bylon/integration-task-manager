@@ -54,8 +54,13 @@ PostgreSQL integration tests выполняются только на отдел
     set TEST_DATABASE_URL=postgresql://...
     .venv\Scripts\python -m unittest discover -s tests\integration -v
 
-`BOT_KEY=kalisto` соответствует `@experementa1_bot`, `BOT_KEY=mephisto` —
-`@testmaniken_bot`. Кнопка `Аналитика` выпускает server-side handoff для внешнего
+Для испытаний Task Manager используется `@experementa1_bot`.
+`@testmaniken_bot` выделен отдельной аналитической Mini App; Task Manager polling,
+web и worker нельзя привязывать к его токену. `BOT_KEY` определяет профиль
+серверного процесса, а не постоянное соответствие Telegram username. Перед
+тестовым выпуском проверять `getMe`, default/per-user menu URL, фактический profile
+backend и отсутствие второго polling с тем же токеном.
+Кнопка `Аналитика` выпускает server-side handoff для внешнего
 Explorer; контракт описан в `docs/ANALYTICS_HANDOFF.md`. Реальные `.env` и signing
 secrets не коммитятся.
 
