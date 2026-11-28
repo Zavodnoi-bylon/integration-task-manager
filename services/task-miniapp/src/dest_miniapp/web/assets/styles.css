@@ -104,6 +104,7 @@ button { color: inherit; overflow-wrap: anywhere; }
 .ticket-card.issued-to-buying > .ticket-type,
 .ticket-card.issued-to-buying > .ticket-title { opacity: .55; }
 .ticket-meta, .ticket-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.ticket-created { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .ticket-id { color: #858b91; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ticket-type { overflow: hidden; color: #b6a28e; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .ticket-title { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }

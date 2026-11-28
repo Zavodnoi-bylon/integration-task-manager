@@ -532,6 +532,7 @@
     $("#ticket-detail").innerHTML = `
       <header class="detail-head">
         <div class="ticket-meta"><span>#${publicTicketNumber(ticket)}</span>${statusBadge(ticket.status)}</div>
+        ${ticketCreationTime(ticket.created_at)}
         <div class="action-row detail-action-row">${buyingFlagButton(ticket)}${actionButtons(ticket)}</div>
         ${destination}
       </header>
@@ -548,6 +549,16 @@
     $("#internal-message")?.addEventListener("click", (event) => sendMessage(event, "internal"));
     $$("[data-action]").forEach((button) => button.addEventListener("click", () => runAction(button.dataset.action)));
     $$("[data-buying-flag]").forEach((button) => button.addEventListener("click", () => setBuyingFlag(button.dataset.buyingFlag === "true")));
+  }
+
+  function ticketCreationTime(value) {
+    const date = new Date(value);
+    if (!value || Number.isNaN(date.getTime())) return '<p class="ticket-created">Дата создания не указана</p>';
+    const formatted = new Intl.DateTimeFormat("ru-RU", {
+      timeZone: "Europe/Moscow", day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(date);
+    return `<p class="ticket-created">Дата создания: <time datetime="${date.toISOString()}">${formatted} МСК</time></p>`;
   }
 
   function importantMarkup(comment, newAdvertiser) {
