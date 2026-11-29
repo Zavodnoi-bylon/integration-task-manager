@@ -1,5 +1,41 @@
 # Проверенное состояние — 29 ноября 2026
 
+## Независимые устройства и защита черновиков — production, 29 ноября
+
+Checkpoint до изменений `63cc134`; выпуск `4559a47`, общий image
+`dest-bot-miniapp:20261129-multi-device-4559a47`. Migration 0023 убрала уникальность
+сессии на профиль/пользователя и добавила version/trigger для черновиков. Новый
+вход сохраняет другие активные сессии, logout завершает только текущую. TTL 12 ч
+и свежесть initData 5 мин сохранены. Cookie restore не продлевает срок, проверяет
+Origin/профиль/членство; смена личности не допускает автоматического replay.
+
+Save/submit/cancel требуют expected_version. Save — атомарный CAS; submit повторно
+проверяет версию при commit после formatter. Конфликт сохраняет локальную форму
+и требует явной загрузки новой версии. На возврате карточка/список обновляются,
+прокрутка и локальный комментарий сохраняются. Нет фонового таймера/AIO/OR вызовов.
+Карта, протокол и ограничения: [MULTI_DEVICE_SESSIONS](MULTI_DEVICE_SESSIONS.md).
+
+Пройдены 110 root, 169 API/unit, 46 PG, 30 Node checks и Chrome: 30 сценариев на
+каждой ширине 320/390/1280 CSS px, оба профиля. PG suite использует два отдельных
+HTTP cookie jar одного аккаунта: одновременные сообщения/статусы, draft save/submit/
+cancel конфликты, logout/CSRF/revocation и сохранение во время formatter. Реальный
+production dump восстановлен в multi_device_restore_20261129, все 28 прежних таблиц
+сохранены (кроме добавленной draft.version=1).
+
+Четыре web/worker healthy/restarts=0; остальные 11 контейнеров, profile env,
+admission/membership и ledger 0001–0022 сохранены. HTTPS assets совпали с release.
+После выпуска проверены restore 200, чужой Origin 403 и независимый logout на
+memory-only сессиях с реальными membership; production сессии не перевыпускались,
+тикеты не менялись. Все 4 действовавшие до обновления сессии сохранились.
+Source/aliases/runtime: releases/20261129Tmulti-device-4559a47/services/task-miniapp.
+Backup/receipt: `/home/teamactivity/maintenance/multi-device-4559a47/verified.json`;
+restore/tests: `/home/teamactivity/maintenance/multi-device-candidate`.
+
+Для старых уже открытых WebView нужен однократный reload/reopen; несохранённый
+текст перед этим скопировать. Старые draft-запросы без версии получают 428 и не
+перезаписывают данные. Rollback сохраняет schema/данные; ограничения старого кода
+описаны в MULTI_DEVICE_SESSIONS.
+
 ## Удаление тикетов только владельцем — production, 29 ноября
 
 Code `c88743e`, общий image `dest-bot-miniapp:20261129-owner-deletion-c88743e`.
