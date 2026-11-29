@@ -199,11 +199,15 @@
     for (const context of ["create", "draft"]) {
       const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
       for (const field of ["source", "approach"]) {
-        $$(`input[name='${prefix}-${field}-choice']`).forEach((radio) => radio.addEventListener("change", () => {
-          state.mephistoNamingManual[context][field] = true;
-          syncMephistoNaming(context);
-          if (radio.value === "custom") $(`#${prefix}-${field}-custom`).focus();
-        }));
+        $$(`input[name='${prefix}-${field}-choice']`).forEach((radio) => {
+          const choose = () => {
+            state.mephistoNamingManual[context][field] = true;
+            syncMephistoNaming(context);
+            if (radio.value === "custom") $(`#${prefix}-${field}-custom`).focus();
+          };
+          radio.addEventListener("click", choose);
+          radio.addEventListener("change", choose);
+        });
         $(`#${prefix}-${field}-custom`).addEventListener("input", () => state.mephistoNamingManual[context][field] = true);
       }
       const form = $(context === "draft" ? "#draft-form" : "#create-form");
