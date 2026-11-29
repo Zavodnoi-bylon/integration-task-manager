@@ -1,4 +1,5 @@
 import unittest
+import psycopg
 from dataclasses import replace
 from uuid import NAMESPACE_URL, uuid5
 
@@ -8,7 +9,7 @@ from dest_miniapp.dto import DraftSaveInput
 from dest_miniapp.models import Actor
 from dest_miniapp.postgres import PostgresIdempotencyReservations
 from dest_miniapp.postgres_uow import PostgresTicketMutationUow
-from dest_miniapp.use_cases import CatalogAdvertiser, CreateTicketCommand, DestinationFormatResult, DestinationFormattingError, DestinationResult, DraftSubmission, IdempotencyConflict, TicketWorkflow
+from dest_miniapp.use_cases import CatalogAdvertiser, CreateTicketCommand, DestinationFormatResult, DestinationFormattingError, DestinationResult, DraftSubmission, IdempotencyConflict, MephistoNamingOptions, TicketWorkflow
 
 
 class ToggleFormatter:
@@ -39,17 +40,22 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
         command=CreateTicketCommand('mephisto',Actor(100,'Fixture','client'),uuid5(NAMESPACE_URL,f'ticket-draft:mephisto:{draft}'),'destination','Bad source',advertiser=CatalogAdvertiser('catalog','key'),cap=30,cap_mode='daily',source_draft=DraftSubmission(draft,'Bad source',''))
         with self.assertRaises(DestinationFormattingError):await workflow.create_ticket(command)
         async with self.db.pool.connection() as c:
-            counts=await(await c.execute("SELECT (SELECT count(*) FROM ticketing.tickets) AS tickets,(SELECT count(*) FROM ticketing.ticket_events) AS events,(SELECT count(*) FROM ticketing.outbox) AS outbox,(SELECT count(*) FROM ticketing.profile_ticket_counters) AS counters")).fetchone()
-            self.assertEqual(tuple(counts.values()),(0,0,0,0))
+            counts=await(await c.execute("SELECT (SELECT count(*) FROM ticketing.tickets) AS tickets,(SELECT count(*) FROM ticketing.ticket_events) AS events,(SELECT count(*) FROM ticketing.outbox) AS outbox")).fetchone()
+            self.assertEqual(tuple(counts.values()),(0,0,0))
             row=await(await c.execute('SELECT status,ticket_id FROM ticketing.ticket_drafts WHERE draft_id=%s',(draft,))).fetchone()
             self.assertEqual((row['status'],row['ticket_id']),('draft',None))
+        async with await psycopg.AsyncConnection.connect(fixtures.DSN) as admin:
+            self.assertEqual((await(await admin.execute('SELECT count(*) FROM ticketing.profile_ticket_counters')).fetchone())[0],0)
         formatter.fail=False
-        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source',''))
+        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source',''),mephisto_naming=MephistoNamingOptions('ASO','Crash',True,True))
         first=await workflow.create_ticket(corrected)
         replay=await workflow.create_ticket(corrected)
         self.assertEqual(first.ticket_id,replay.ticket_id)
         self.assertTrue(replay.replayed)
         self.assertEqual(formatter.calls,2)
+        async with self.db.pool.connection() as c:
+            row=await(await c.execute('SELECT mephisto_naming FROM ticketing.ticket_drafts WHERE draft_id=%s',(draft,))).fetchone()
+            self.assertEqual(row['mephisto_naming'],{'source':'ASO','approach':'Crash','source_override':True,'approach_override':True})
         with self.assertRaises(IdempotencyConflict):await workflow.create_ticket(replace(corrected,body='Another request'))
 
     async def test_draft_preferences_round_trip_with_an_incomplete_custom_value(self):

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import secrets
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -566,7 +567,7 @@ async def _finalize_source_draft(connection, context, aggregate, ticket_id, now)
             advertiser_kind=%s,advertiser_key=%s,advertiser_name=%s,
             cap=%s,cap_unlimited=%s,cap_mode=%s,important_comment=%s,
             naming=%s,offer_name=%s,platform=%s,approach=%s,geo=%s,rate=%s,currency=%s,
-            landing_url=%s,clickid_subid=%s,additional=%s
+            landing_url=%s,clickid_subid=%s,additional=%s,mephisto_naming=%s
         WHERE draft_id=%s AND profile_key=%s""",
         (ticket_id, now, now, aggregate.ticket_type, draft.edited_body, draft.client_comment,
          ("new" if aggregate.new_advertiser else "catalog") if destination else None,
@@ -578,6 +579,7 @@ async def _finalize_source_draft(connection, context, aggregate, ticket_id, now)
          details.geo if details else None, details.rate if details else None,
          details.currency if details else None, details.landing_url if details else None,
          details.clickid_subid if details else "", details.additional if details else "",
+         Jsonb(asdict(aggregate.mephisto_naming) if aggregate.mephisto_naming else {}),
          draft.draft_id, context.profile_key),
     )
 

@@ -30,7 +30,7 @@ class IdempotencyConflict(RuntimeError):
 
 
 class DestinationFormattingError(RuntimeError):
-    def __init__(self, message: str, *, code: str = "formatter_error", fields: tuple[str, ...] = ()) -> None:
+    def __init__(self, message: str = "", *, code: str = "formatter_error", fields: tuple[str, ...] = ()) -> None:
         super().__init__(message)
         self.code = code
         self.fields = fields
@@ -224,6 +224,7 @@ class PreparedTicketAggregate:
     important_comment: str | None = None
     new_advertiser: bool = False
     advertiser_key: str | None = None
+    mephisto_naming: MephistoNamingOptions | None = None
 
 
 class AdvertiserCatalogPort(Protocol):
@@ -542,6 +543,7 @@ class TicketWorkflow:
             important_comment=important_comment,
             new_advertiser=is_new_advertiser,
             advertiser_key=(command.advertiser.key if isinstance(command.advertiser, CatalogAdvertiser) else None),
+            mephisto_naming=request.mephisto_naming,
         )
 
     async def _prepare_create_aggregate(
