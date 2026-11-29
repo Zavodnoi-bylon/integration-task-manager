@@ -23,9 +23,18 @@ from .domain import (
     plan_transition,
 )
 from .models import Actor
+from .permissions import can_delete_tickets
 
 
 class IdempotencyConflict(RuntimeError):
+    pass
+
+
+class TicketDeletionBusy(RuntimeError):
+    pass
+
+
+class TicketDeletionNumberMismatch(RuntimeError):
     pass
 
 
@@ -129,6 +138,22 @@ class TransitionCommand:
     idempotency_key: UUID
     action: WorkflowAction
     reason: str | None = None
+
+
+@dataclass(frozen=True)
+class DeleteTicketCommand:
+    profile_key: str
+    actor: Actor
+    ticket_id: int
+    ticket_number: int
+    idempotency_key: UUID
+
+
+@dataclass(frozen=True)
+class TicketDeletionResult:
+    ticket_id: int
+    ticket_number: int
+    replayed: bool = False
 
 
 @dataclass(frozen=True)
@@ -279,6 +304,8 @@ class TicketMutationUnitOfWork(Protocol):
     same scoped key with another hash raises IdempotencyConflict.
     """
 
+    async def delete_ticket(self, command: DeleteTicketCommand) -> TicketDeletionResult: ...
+
     async def create_ticket(
         self,
         context: MutationContext,
@@ -311,6 +338,8 @@ class TicketMutationUnitOfWork(Protocol):
 
 
 class TicketMutationService(Protocol):
+    async def delete_ticket(self, command: DeleteTicketCommand) -> TicketDeletionResult: ...
+
     async def create_ticket(self, command: CreateTicketCommand) -> MutationResult: ...
 
     async def add_message(self, command: AddMessageCommand) -> MutationResult: ...
@@ -333,6 +362,11 @@ class TicketWorkflow:
         self._destination_formatter = destination_formatter
         self._idempotency_reservations = idempotency_reservations
         self._clock = clock or (lambda: datetime.now(UTC))
+
+    async def delete_ticket(self, command: DeleteTicketCommand) -> TicketDeletionResult:
+        if not can_delete_tickets(command.actor):
+            raise ActionForbidden("ticket deletion is restricted to the owner")
+        return await self._unit_of_work.delete_ticket(command)
 
     async def create_ticket(self, command: CreateTicketCommand) -> MutationResult:
         if command.actor.is_buyer(command.profile_key) and (

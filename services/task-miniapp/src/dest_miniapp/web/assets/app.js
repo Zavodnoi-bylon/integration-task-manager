@@ -319,6 +319,10 @@
   }
 
   function goBack() {
+    if ($("#ticket-delete-dialog")?.open) {
+      $("#ticket-delete-dialog").close("cancel");
+      return;
+    }
     if (state.page === "detail") navigate("tickets");
     else if (state.page === "summary") navigate("tickets");
     else navigate("tickets");
@@ -577,7 +581,7 @@
           ${ticketCreationTime(ticket.created_at)}
           <p class="ticket-author">Автор: ${escapeHtml(ticket.author_display_name || "Не указан")}</p>
         </div>
-        <div class="action-row detail-action-row">${buyingFlagButton(ticket)}${actionButtons(ticket)}</div>
+        <div class="action-row detail-action-row">${buyingFlagButton(ticket)}${actionButtons(ticket)}${deleteTicketButton()}</div>
         ${destination}
       </header>
       <section class="timeline"><h3>Переписка</h3>${publicMessages}</section>
@@ -593,6 +597,42 @@
     $("#internal-message")?.addEventListener("click", (event) => sendMessage(event, "internal"));
     $$("[data-action]").forEach((button) => button.addEventListener("click", () => runAction(button.dataset.action)));
     $$("[data-buying-flag]").forEach((button) => button.addEventListener("click", () => setBuyingFlag(button.dataset.buyingFlag === "true")));
+    $("#ticket-delete-button")?.addEventListener("click", deleteCurrentTicket);
+  }
+
+  function deleteTicketButton() {
+    return state.me?.capabilities?.delete_tickets === true
+      ? '<button class="danger-button" id="ticket-delete-button" type="button">Удалить тикет</button>'
+      : "";
+  }
+
+  function confirmTicketDeletion(ticket) {
+    const dialog = $("#ticket-delete-dialog");
+    dialog.returnValue = "";
+    $("#ticket-delete-title").textContent = `Удалить тикет #${publicTicketNumber(ticket)}?`;
+    dialog.showModal();
+    return new Promise((resolve) => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
+  }
+
+  async function deleteCurrentTicket() {
+    if (!state.currentTicket || !state.me?.capabilities?.delete_tickets || ticketMutationPending) return;
+    const ticket = state.currentTicket;
+    if (!await confirmTicketDeletion(ticket) || state.currentTicket?.ticket_id !== ticket.ticket_id || state.page !== "detail") return;
+    ticketMutationPending = true;
+    navigationRequest += 1;
+    const button = $("#ticket-delete-button");
+    if (button) button.disabled = true;
+    try {
+      await api(`/api/tickets/${ticket.ticket_id}`, { method: "DELETE", body: { ticket_number: publicTicketNumber(ticket) } });
+      toast(`Тикет #${publicTicketNumber(ticket)} удалён`);
+      if (state.currentTicket?.ticket_id === ticket.ticket_id) navigate("tickets");
+      else if (state.page === "tickets") loadTickets({ preserveContents: true });
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      ticketMutationPending = false;
+      if (button) button.disabled = false;
+    }
   }
 
   function ticketCreationTime(value) {

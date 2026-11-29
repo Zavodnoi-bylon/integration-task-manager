@@ -17,6 +17,16 @@ class StrictInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class TicketDeleteInput(StrictInput):
+    ticket_number: StrictInt = Field(gt=0)
+
+
+class TicketDeleteResponse(StrictOutput):
+    ticket_id: int = Field(gt=0)
+    ticket_number: int = Field(gt=0)
+    replayed: bool = False
+
+
 class ActorPublic(StrictOutput):
     display_name: str = Field(min_length=1, max_length=128)
     role: Role

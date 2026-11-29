@@ -117,7 +117,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await admin_db.open()
         async with admin_db.pool.connection() as connection:
             await connection.execute(
-                """TRUNCATE ticketing.ticket_draft_intake,ticketing.ticket_drafts,
+                """TRUNCATE ticketing.deleted_ticket_archives,ticketing.ticket_draft_intake,ticketing.ticket_drafts,
                    ticketing.aio_advertiser_refresh_requests,
                    ticketing.outbox,ticketing.ticket_events,
                    ticketing.ticket_messages,ticketing.tickets,

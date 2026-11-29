@@ -285,7 +285,7 @@ class UiAssetTests(unittest.TestCase):
     def test_ticket_actions_are_rendered_above_ticket_content(self) -> None:
         action_row = (
             '<div class="action-row detail-action-row">'
-            '${buyingFlagButton(ticket)}${actionButtons(ticket)}</div>'
+            '${buyingFlagButton(ticket)}${actionButtons(ticket)}${deleteTicketButton()}</div>'
         )
         self.assertIn(action_row, self.js)
         self.assertLess(

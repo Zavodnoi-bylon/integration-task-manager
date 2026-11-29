@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
+from psycopg.errors import LockNotAvailable, RaiseException
 
 from .domain import (
     EventKind,
@@ -17,9 +18,14 @@ from .domain import (
 )
 from .gateway import AccessDenied, ResourceNotFound
 from .models import Actor
+from .permissions import can_delete_tickets
 from .postgres import PostgresDatabase, lock_idempotency_scope, mutation_result_json
 from .use_cases import (
     AddMessageCommand,
+    DeleteTicketCommand,
+    TicketDeletionResult,
+    TicketDeletionBusy,
+    TicketDeletionNumberMismatch,
     IdempotencyConflict,
     IdempotencyScope,
     MutationContext,
@@ -39,6 +45,34 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
     ) -> None:
         self._database = database
         self._technical_actor_telegram_id = technical_actor_telegram_id
+
+    async def delete_ticket(self, command: DeleteTicketCommand) -> TicketDeletionResult:
+        if not can_delete_tickets(command.actor):
+            raise AccessDenied("ticket deletion is restricted to the owner")
+        try:
+            async with self._database.pool.connection() as connection:
+                async with connection.transaction():
+                    row = await (await connection.execute(
+                        "SELECT ticketing.delete_ticket_as_owner(%s,%s,%s,%s,%s) AS result",
+                        (command.profile_key, command.actor.telegram_user_id,
+                         command.ticket_id, command.ticket_number, command.idempotency_key),
+                    )).fetchone()
+            return TicketDeletionResult(**row["result"])
+        except LockNotAvailable as exc:
+            raise TicketDeletionBusy from exc
+        except RaiseException as exc:
+            reason = exc.diag.message_primary
+            if reason == "ticket_delete_forbidden":
+                raise AccessDenied("ticket deletion is restricted to the owner") from exc
+            if reason == "ticket_delete_not_found":
+                raise ResourceNotFound from exc
+            if reason == "ticket_delete_number_mismatch":
+                raise TicketDeletionNumberMismatch from exc
+            if reason == "ticket_delete_delivery_busy":
+                raise TicketDeletionBusy from exc
+            if reason == "ticket_delete_idempotency_conflict":
+                raise IdempotencyConflict from exc
+            raise
 
     async def create_ticket(
         self,

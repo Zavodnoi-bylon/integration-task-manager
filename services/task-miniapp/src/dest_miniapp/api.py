@@ -47,6 +47,8 @@ from .dto import (
     TicketSummary,
     TicketDraftDetail,
     TicketDraftSummary,
+    TicketDeleteInput,
+    TicketDeleteResponse,
 )
 from .domain import (
     ActionForbidden,
@@ -64,10 +66,14 @@ from .gateway import (
     TicketQuery,
 )
 from .models import Actor
+from .permissions import can_delete_tickets
 from .sessions import SessionRecord, SessionStore, csrf_matches
 from .settings import Settings
 from .use_cases import (
     AddMessageCommand,
+    DeleteTicketCommand,
+    TicketDeletionBusy,
+    TicketDeletionNumberMismatch,
     CatalogAdvertiser,
     CreateTicketCommand,
     DraftSubmission,
@@ -172,6 +178,14 @@ def create_app(
     @app.exception_handler(AccessDenied)
     async def access_denied_handler(_request: Request, _exc: AccessDenied):
         return _error_response(403, "operation forbidden")
+
+    @app.exception_handler(TicketDeletionBusy)
+    async def deletion_busy_handler(_request: Request, _exc: TicketDeletionBusy):
+        return _error_response(409, "По тикету сейчас выполняется операция или отправляется уведомление. Повторите удаление через несколько секунд.")
+
+    @app.exception_handler(TicketDeletionNumberMismatch)
+    async def deletion_number_handler(_request: Request, _exc: TicketDeletionNumberMismatch):
+        return _error_response(409, "Номер тикета не совпал. Обновите карточку перед удалением.")
 
     @app.exception_handler(DestinationFormattingError)
     async def destination_failed_handler(_request: Request, exc: DestinationFormattingError):
@@ -297,6 +311,7 @@ def create_app(
                 and actor.telegram_user_id in settings.analytics_allowed_user_ids
             ) else {},
             "capabilities": {
+                "delete_tickets": can_delete_tickets(actor),
                 "analytics_compact": (
                     settings.analytics_compact_enabled
                     and not actor.is_buyer(settings.profile_key)
@@ -654,6 +669,23 @@ def create_app(
             raise ResourceNotFound from exc
         detail_type = StaffTicketDetail if auth.actor.is_staff else ClientTicketDetail
         return _validate_output(detail_type, result)
+
+    @app.delete("/api/tickets/{ticket_id}")
+    async def delete_ticket(
+        ticket_id: int,
+        payload: TicketDeleteInput,
+        auth: Authenticated = Depends(authenticated),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+        idempotency_key: UUID = Header(alias="Idempotency-Key"),
+    ):
+        _require_csrf(auth, csrf_token)
+        if not can_delete_tickets(auth.actor):
+            raise HTTPException(status_code=403, detail="operation forbidden")
+        _require_positive_ticket_id(ticket_id)
+        result = await mutations.delete_ticket(DeleteTicketCommand(
+            settings.profile_key, auth.actor, ticket_id, payload.ticket_number, idempotency_key,
+        ))
+        return _validate_output(TicketDeleteResponse, asdict(result))
 
     @app.post("/api/tickets/{ticket_id}/buying-flag")
     async def set_buying_flag(
