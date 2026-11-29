@@ -1,4 +1,28 @@
-# Проверенное состояние — 28 ноября 2026
+# Проверенное состояние — 29 ноября 2026
+
+## Возврат к позиции списка — production, 29 ноября
+
+Code `d333a26` сохраняет прокрутку списка в момент открытия тикета и восстанавливает
+её при Back. Поиск, фильтры и номер страницы сохраняются. При возврате прежние строки
+остаются до окончания обновления, поэтому список не схлопывается в loading placeholder.
+Обновление той же карточки после сообщения сохраняет её собственную прокрутку и не
+перезаписывает позицию списка. Поздний ответ GET не открывает карточку после перехода
+на другой экран. При transient error оставлен список; 401/403 очищают cached content.
+
+Пройдены 16 Node + 21 UI asset checks. В настоящем headless Chrome воспроизведён баг
+на production baseline `8fad42b`; исправление прошло сценарии при фактических viewport
+512×662 и 1418×802, включая scroll 900 → длинная карточка → Back 900, delayed response,
+повторное обновление карточки и отсутствие горизонтального overflow списка/карточки.
+
+Image `dest-bot-miniapp:20261129-ticket-scroll-d333a26`, source:
+`/home/teamactivity/integration-task-manager/releases/20261129Tticket-scroll-d333a26`.
+Mini App source alias/runtime selector обновлены; четыре web/worker healthy,
+restarts=0. Остальные 16 контейнеров сохранили IDs/restart counts; все env значения
+совпадают с прежними. Backend, БД и доступы не менялись. Публичный JS обоих профилей
+побайтно совпадает с release, Cache-Control=no-store, HTTPS health — 200.
+Backup/runtime snapshot, `browser-checks.json`, UI checks и `verified.json`:
+`/home/teamactivity/maintenance/ticket-scroll-d333a26`. Текущие открытые WebView
+нужно переоткрыть, чтобы загрузить JS. Git push не выполнялся.
 
 ## Автор рядом с датой — production, 28 ноября
 
