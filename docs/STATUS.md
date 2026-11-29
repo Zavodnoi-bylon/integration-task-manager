@@ -1,5 +1,27 @@
 # Проверенное состояние — 29 ноября 2026
 
+## Mephisto: понятные причины отказа — production, 29 ноября
+
+Code `4bae209`, image `dest-bot-miniapp:20261129-mephisto-errors-4bae209`.
+Пропущенные GEO/ставка/валюта перечисляются в inline-плашке отдельными строками;
+пропуски собираются по всем результатам оффера. Отсутствие ссылки определяется
+до вызова OR. Ошибки трекинга, настроек и ответа модели отделены от временной
+недоступности; совет повторить позже есть только в последней категории. В журнале
+только фиксированная категория и имена полей, без source_body/URL/ключей.
+
+110 root и 160 Mini App/API tests пройдены; Chrome: 19 проверок при каждой ширине
+320/360/390 CSS px. Реальный OR + HTTP API на ссылке из backup #212 без GEO/ставки/
+валюты вернули 422 и ровно эти три поля; UOW запрещал запись, рабочие сессии не
+ротировались. Исходная причина старого 503 не сохранялась и не восстановлена;
+новая диагностика различает категории без журналирования офферов.
+
+Обновлены только mephisto-web/mephisto-worker, healthy/restarts=0; остальные 13
+контейнеров, approval/membership, schema ledger и profile env сохранены.
+Миграций нет. HTTPS assets совпали с release. Runtime MEPHISTO_IMAGE_TAG и alias
+source-mephisto обновлены; Kalisto остаётся d333a26. Backup/receipt:
+`/home/teamactivity/maintenance/mephisto-errors-4bae209/verified.json`;
+тесты и real API smoke: `/home/teamactivity/maintenance/mephisto-errors-candidate`.
+
 ## Mephisto: полный нейминг и отказ до создания — production, 29 ноября
 
 Пользователь подтвердил работу новой формы 29 ноября. По прямому запросу удалён
