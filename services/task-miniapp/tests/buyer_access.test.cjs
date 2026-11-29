@@ -17,7 +17,7 @@ function harness(capabilities) {
   };
   const radio=node("input[name='ticket-type'][value='destination']");
   const calls=[];
-  const context={window:{},sessionStorage:{getItem(){return '';}},document:{addEventListener(){},querySelector:node,
+  const context={window:{scrollY:0,scrollTo(){}},sessionStorage:{getItem(){return '';}},document:{addEventListener(){},querySelector:node,
     createElement(){return {textContent:'',get innerHTML(){return this.textContent;}};},
     querySelectorAll(selector){return selector.includes("[value='destination']") ? [radio] : [];}},URLSearchParams};
   let source=fs.readFileSync(path.join(__dirname,'../src/dest_miniapp/web/assets/app.js'),'utf8');

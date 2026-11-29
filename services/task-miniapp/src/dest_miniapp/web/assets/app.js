@@ -32,6 +32,8 @@
   const mutationKeys = new Map();
   const pendingRequests = new Map();
   let ticketMutationPending = false;
+  let ticketListScrollTop = 0;
+  let navigationRequest = 0;
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -263,6 +265,8 @@
   function navigate(page) {
     if ((page === "tools" && state.me.capabilities.tools === false) ||
         (page === "summary" && !state.me.capabilities.analytics_compact)) return;
+    const returningToList = state.page === "detail" && page === "tickets";
+    navigationRequest += 1;
     state.page = page;
     state.currentTicket = null;
     $("#bottom-nav").classList.remove("hidden");
@@ -283,7 +287,8 @@
       $("#page-title").innerHTML = `${escapeHtml(copy[page][0])}<span>.</span>`;
       $("#page-subtitle").textContent = copy[page][1];
     }
-    if (page === "tickets") loadTickets();
+    window.scrollTo(0, returningToList ? ticketListScrollTop : 0);
+    if (page === "tickets") loadTickets({ preserveContents: returningToList });
     if (page === "create") {
       if (state.me.capabilities.create_destination !== false) loadAdvertisers(true);
       if (state.me.capabilities.offer_drafts !== false) loadDrafts();
@@ -457,11 +462,14 @@
 
   function formatNumber(value) { return new Intl.NumberFormat("ru-RU").format(value); }
 
-  async function loadTickets() {
+  async function loadTickets({ preserveContents = false } = {}) {
     clearTimeout(state.ticketSearchTimer);
     const request = ++state.ticketRequest;
     const list = $("#ticket-list");
-    list.innerHTML = '<div class="empty">Загрузка…</div>';
+    const keepContents = preserveContents && Boolean(list.querySelector(".ticket-card"));
+    const restoreTop = preserveContents && !keepContents ? ticketListScrollTop : null;
+    if (!keepContents) list.innerHTML = '<div class="empty">Загрузка…</div>';
+    const paginationDisabled = [$("#tickets-prev").disabled, $("#tickets-next").disabled];
     $("#tickets-prev").disabled = true;
     $("#tickets-next").disabled = true;
     const params = new URLSearchParams({ scope: state.scope, page_size: "50", page: String(state.ticketPage) });
@@ -474,7 +482,7 @@
       const pages = Math.max(1, Math.ceil(data.total / data.page_size));
       if (state.ticketPage > pages) {
         state.ticketPage = pages;
-        return loadTickets();
+        return loadTickets({ preserveContents });
       }
       $("#ticket-pagination").classList.toggle("hidden", !data.total);
       $("#tickets-page-info").textContent = `${data.page} / ${pages} · Всего: ${data.total}`;
@@ -482,12 +490,19 @@
       $("#tickets-next").disabled = !data.has_next;
       if (!data.items.length) {
         list.innerHTML = `<div class="empty">${state.ticketSearch ? "По этому названию тикетов не найдено." : "Здесь пока нет тикетов."}</div>`;
+        if (restoreTop !== null && state.page === "tickets") window.scrollTo(0, restoreTop);
         return;
       }
       list.innerHTML = data.items.map(ticketCard).join("");
       $$(".ticket-card").forEach((card) => card.addEventListener("click", () => openTicket(Number(card.dataset.id))));
+      if (restoreTop !== null && state.page === "tickets") window.scrollTo(0, restoreTop);
     } catch (error) {
       if (request !== state.ticketRequest) return;
+      if (keepContents && error.status !== 401 && error.status !== 403) {
+        [$("#tickets-prev").disabled, $("#tickets-next").disabled] = paginationDisabled;
+        if (state.page === "tickets") toast(error.message);
+        return;
+      }
       $("#ticket-pagination").classList.add("hidden");
       list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
     }
@@ -508,8 +523,15 @@
   }
 
   async function openTicket(ticketId) {
+    const request = ++navigationRequest;
+    const sourceListScrollTop = state.page === "tickets" ? Math.max(0, window.scrollY || 0) : null;
     try {
       const ticket = await api(`/api/tickets/${ticketId}`);
+      if (request !== navigationRequest) return;
+      const scrollTop = Math.max(0, window.scrollY || 0);
+      const refreshing = state.page === "detail" && state.currentTicket?.ticket_id === ticket.ticket_id;
+      if (sourceListScrollTop !== null) ticketListScrollTop = sourceListScrollTop;
+      else if (state.page !== "detail") ticketListScrollTop = 0;
       state.currentTicket = ticket;
       state.page = "detail";
       ["tickets", "create", "tools"].forEach((name) => $(`#${name}-page`).classList.add("hidden"));
@@ -520,7 +542,8 @@
       $("#page-title").innerHTML = `Тикет #${publicTicketNumber(ticket)}<span>.</span>`;
       $("#page-subtitle").textContent = typeLabel(ticket.ticket_type);
       renderTicketDetail(ticket);
-    } catch (error) { toast(error.message); }
+      window.scrollTo(0, refreshing ? scrollTop : 0);
+    } catch (error) { if (request === navigationRequest) toast(error.message); }
   }
 
   function renderTicketDetail(ticket) {
