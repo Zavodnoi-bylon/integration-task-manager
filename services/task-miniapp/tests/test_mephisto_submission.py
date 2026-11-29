@@ -33,11 +33,13 @@ class MephistoSubmissionTests(unittest.TestCase):
 
     def test_formatter_failure_is_a_clear_retryable_error(self):
         client, _, headers=self.client()
-        with patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('private formatter diagnostic'))):
+        with patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('private formatter diagnostic',code='openrouter_unavailable'))):
             response=client.post('/api/tickets',json=payload(),headers=headers)
         self.assertEqual(response.status_code,503)
         self.assertIn('Тикет не создан',response.json()['detail'])
         self.assertNotIn('private formatter diagnostic',response.text)
+        self.assertEqual(response.json()['code'],'processing_unavailable')
+        self.assertEqual(response.json()['missing_fields'],[])
 
     def test_missing_fields_are_named_and_no_other_fields_are_blamed(self):
         client, _, headers=self.client()
@@ -50,14 +52,38 @@ class MephistoSubmissionTests(unittest.TestCase):
     def test_failed_draft_keeps_edits_and_choices(self):
         client, gateway, headers=self.client()
         body=payload(client_comment='Keep this note')
-        with patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('bad URL'))):
+        with patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('bad URL',code='destination_query_changed'))):
             response=client.post('/api/drafts/7/submit',json=body,headers=headers)
-        self.assertEqual(response.status_code,503)
+        self.assertEqual(response.status_code,502)
         self.assertNotIn(7,gateway.submitted_draft_ids)
         draft=client.get('/api/drafts/7').json()
         self.assertEqual(draft['edited_body'],'Source offer')
         self.assertEqual(draft['client_comment'],'Keep this note')
         self.assertEqual(draft['mephisto_naming']['approach'],'Crash')
+
+    def test_missing_fields_are_a_complete_list_without_a_wait_suggestion(self):
+        for fields in [('GEO',),('ставка',),('валюта',),('ссылка на лендинг',),('GEO','ставка','валюта')]:
+            client,_,headers=self.client()
+            with self.subTest(fields=fields),patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('private',fields=fields))):
+                response=client.post('/api/tickets',json=payload(),headers=headers)
+                self.assertEqual(response.status_code,422)
+                self.assertEqual(response.json()['missing_fields'],list(fields))
+                self.assertEqual(response.json()['code'],'missing_offer_fields')
+                for field in fields:self.assertIn('• '+field,response.json()['detail'])
+                self.assertNotIn('позже',response.text)
+
+    def test_tracking_configuration_and_model_errors_do_not_tell_client_to_wait_or_invent_missing_fields(self):
+        cases={'destination_query_changed':(502,'link_processing_failed'),'missing_external_id_policy':(503,'processing_configuration'),'openrouter_rejected':(503,'processing_configuration'),'invalid_model_shape':(502,'processing_result_invalid'),'formatter_error':(502,'processing_result_invalid')}
+        for diagnostic,(status,category) in cases.items():
+            client,_,headers=self.client()
+            with self.subTest(code=diagnostic),patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('secret URL and source body',code=diagnostic))):
+                with self.assertLogs('dest_miniapp.api',level='WARNING') as captured:
+                    response=client.post('/api/tickets',json=payload(),headers=headers)
+                self.assertEqual(response.status_code,status)
+                self.assertEqual(response.json()['code'],category)
+                self.assertEqual(response.json()['missing_fields'],[])
+                self.assertNotIn('позже',response.text)
+                self.assertNotIn('secret URL',response.text+' '.join(captured.output))
 
     def test_partial_custom_value_can_be_saved_but_cannot_be_submitted(self):
         client, _, headers=self.client()

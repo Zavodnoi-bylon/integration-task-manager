@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -174,9 +175,25 @@ def create_app(
 
     @app.exception_handler(DestinationFormattingError)
     async def destination_failed_handler(_request: Request, exc: DestinationFormattingError):
-        if exc.fields:
-            return _error_response(422, "Не удалось определить: " + ", ".join(exc.fields) + ". Укажите эти данные в оффере. Тикет не создан.")
-        return _error_response(503, "Не удалось безопасно обработать оффер или ссылку. Тикет не создан. Введённые данные сохранены; проверьте их или повторите запрос позже.")
+        fields = tuple(dict.fromkeys(f for f in exc.fields if f in {"GEO", "ставка", "валюта", "ссылка на лендинг"}))
+        if fields:
+            status, code = 422, "missing_offer_fields"
+            detail = "Не удалось определить данные оффера:\n" + "\n".join("• " + field for field in fields) + "\n\nДополните эти данные в тексте оффера и отправьте снова. Тикет не создан."
+        elif exc.code == "openrouter_unavailable":
+            status, code = 503, "processing_unavailable"
+            detail = "Сервис обработки сейчас недоступен. Тикет не создан. Данные остались в форме. Повторите отправку позже; исправлять поля оффера не требуется."
+        elif exc.code in {"missing_external_id_policy", "invalid_external_id_policy", "missing_placeholder_mapping", "destination_not_configured", "openrouter_rejected"}:
+            status, code = 503, "processing_configuration"
+            detail = "Не настроена обработка оффера или параметров рекламодателя. Тикет не создан. Данные остались в форме. Обратитесь к технарю."
+        elif exc.code in {"destination_query_changed", "destination_base_changed", "unresolved_placeholder", "unresolved_external_id", "invalid_destination_url", "malformed_aio_macro", "destination_result_count_mismatch", "mephisto_tracking_warning"}:
+            status, code = 502, "link_processing_failed"
+            detail = "Не удалось безопасно обработать ссылку: результат не прошёл проверку трекинга. Тикет не создан. Данные остались в форме. Передайте оффер технарю для проверки ссылки."
+        else:
+            status, code = 502, "processing_result_invalid"
+            detail = "Сервис обработки вернул некорректный результат. Тикет не создан. Данные остались в форме. Передайте ошибку технарю."
+        # Only fixed categories and field names: never log the offer, URL, token or raw exception.
+        logging.getLogger(__name__).warning("destination_rejected profile=%s category=%s missing_fields=%s", settings.profile_key, code, ",".join(fields) or "none")
+        return _error_response(status, detail, code=code, missing_fields=list(fields))
 
     @app.exception_handler(InsufficientPrivilege)
     async def registration_denied_handler(_request: Request, exc: InsufficientPrivilege):
@@ -851,10 +868,10 @@ def create_app(
     return app
 
 
-def _error_response(status_code: int, detail: str):
+def _error_response(status_code: int, detail: str, **context: object):
     from fastapi.responses import JSONResponse
 
-    return JSONResponse(status_code=status_code, content={"detail": detail})
+    return JSONResponse(status_code=status_code, content={"detail": detail, **context})
 
 
 def _validate_output(model, value):  # type: ignore[no-untyped-def]

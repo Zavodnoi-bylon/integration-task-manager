@@ -49,6 +49,12 @@ class MephistoNamingTests(unittest.TestCase):
         result = parse_mephisto_results(json.dumps({"results": [extraction()]}), advertiser="Trader", cap="uncap", cap_mode="unlim", preferences={})[0]
         self.assertTrue(result.naming.endswith(" | uncap"))
 
+    def test_missing_fields_are_collected_across_all_destinations(self):
+        rows=[extraction(geo=None),extraction(rate_value=None,currency=None),extraction(geo=None)]
+        with self.assertRaises(DestinationContractError) as caught:
+            parse_mephisto_results(json.dumps({'results':rows}),advertiser='Trader',cap=30,cap_mode='daily',preferences={})
+        self.assertEqual(caught.exception.fields,('GEO','ставка','валюта'))
+
     def test_unsafe_or_incomplete_components_never_become_a_naming(self):
         for row in [extraction(source="FB | ASO"), extraction(approach="Slots\nCrash"),
                     extraction(warnings=["ambiguous_advertiser_continuation"]),
@@ -58,6 +64,21 @@ class MephistoNamingTests(unittest.TestCase):
 
 
 class MephistoServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_no_landing_link_is_named_without_calling_openrouter(self):
+        def respond(request):raise AssertionError('no upstream request for missing link')
+        service=DestinationService(api_key='synthetic',model='test',prompt_path=str(Path('content/destination/system_prompt.md').resolve()),transport=httpx.MockTransport(respond))
+        with self.assertRaises(DestinationFormatterError) as caught:
+            await service.format_offer(advertiser='Trader',source_body='GEO: BR; Rate: 16 USD',cap=30,cap_mode='daily',naming_preferences={})
+        self.assertEqual(caught.exception.fields,('ссылка на лендинг',))
+
+    async def test_upstream_rejections_and_temporary_failures_have_distinct_codes(self):
+        for status,code in [(401,'openrouter_rejected'),(402,'openrouter_rejected'),(429,'openrouter_unavailable'),(503,'openrouter_unavailable')]:
+            with self.subTest(status=status):
+                service=DestinationService(api_key='synthetic',model='test',prompt_path=str(Path('content/destination/system_prompt.md').resolve()),transport=httpx.MockTransport(lambda request:httpx.Response(status)))
+                with self.assertRaises(DestinationFormatterError) as caught:
+                    await service.format_offer(advertiser='Trader',source_body='https://example.test/?id=1',cap=30,cap_mode='daily',naming_preferences={})
+                self.assertEqual(caught.exception.code,code)
+
     async def test_structured_mode_keeps_tracking_validation(self):
         seen = []
         def respond(request):

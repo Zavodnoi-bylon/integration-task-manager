@@ -35,6 +35,9 @@ class DestinationFormatterError(RuntimeError):
 class DestinationConfigurationError(DestinationFormatterError):
     """Destination formatting is not configured on this bot instance."""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code="destination_not_configured")
+
 
 @dataclass(frozen=True, slots=True)
 class DestinationFormatResult:
@@ -170,6 +173,11 @@ class DestinationService:
             raise ValueError("Advertiser must fit on one line")
         if not source_body:
             raise ValueError("Source offer cannot be empty")
+        if naming_preferences is not None and not extract_source_urls(source_body):
+            raise DestinationFormatterError(
+                "Source offer has no landing URL", code="missing_source_url",
+                fields=("ссылка на лендинг",),
+            )
         if server_namings is not None and (
             not server_namings
             or any(
@@ -254,11 +262,12 @@ class DestinationService:
                 response.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise DestinationFormatterError(
-                f"OpenRouter HTTP {exc.response.status_code}"
+                f"OpenRouter HTTP {exc.response.status_code}",
+                code="openrouter_unavailable" if exc.response.status_code >= 500 or exc.response.status_code == 429 else "openrouter_rejected",
             ) from exc
         except httpx.RequestError as exc:
             raise DestinationFormatterError(
-                f"OpenRouter connection error: {type(exc).__name__}"
+                f"OpenRouter connection error: {type(exc).__name__}", code="openrouter_unavailable",
             ) from exc
 
         try:
@@ -267,15 +276,15 @@ class DestinationService:
             content = choice["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise DestinationFormatterError(
-                "Unexpected OpenRouter response structure"
+                "Unexpected OpenRouter response structure", code="invalid_model_response",
             ) from exc
 
         if choice.get("finish_reason") != "stop":
             raise DestinationFormatterError(
-                f"Model did not finish normally ({choice.get('finish_reason')})"
+                f"Model did not finish normally ({choice.get('finish_reason')})", code="invalid_model_response",
             )
         if not isinstance(content, str) or not content.strip():
-            raise DestinationFormatterError("OpenRouter returned no text content")
+            raise DestinationFormatterError("OpenRouter returned no text content", code="invalid_model_response")
 
         try:
             results = (

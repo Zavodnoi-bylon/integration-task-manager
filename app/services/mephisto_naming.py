@@ -43,17 +43,11 @@ def parse_mephisto_results(
     default_approach = _component(preferences.get("approach", "Slots"), "approach", limit=128)
     if not default_source or not default_approach:
         raise DestinationContractError("Source and approach are required", code="invalid_naming_components")
-    rows = []
+    prepared = []
+    missing_fields: list[str] = []
     for row in payload["results"]:
         if not isinstance(row, dict) or set(row) != _FIELDS:
             raise DestinationContractError("Invalid extraction result shape", code="invalid_model_shape")
-        product = _component(row["product"], "product") or advertiser_component
-        extracted_source = _component(row["source"], "source", limit=64)
-        extracted_approach = _component(row["approach"], "approach", limit=128)
-        source = default_source if preferences.get("source_override") is True else extracted_source or default_source
-        approach = default_approach if preferences.get("approach_override") is True else extracted_approach or default_approach
-        source = {"fb": "FB", "aso": "ASO"}.get(source.casefold(), source)
-        approach = {"slots": "Slots", "crash": "Crash"}.get(approach.casefold(), approach)
         geo = _component(row["geo"], "geo", limit=128)
         currency = _component(row["currency"], "currency", limit=32)
         rate = None
@@ -65,9 +59,22 @@ def parse_mephisto_results(
                     rate = None
             except InvalidOperation:
                 pass
-        missing = tuple(name for name, present in (("GEO", geo), ("ставка", rate), ("валюта", currency)) if not present)
-        if missing:
-            raise DestinationContractError("Could not determine required naming fields", code="missing_naming_fields", fields=missing)
+        for name, present in (("GEO", geo), ("ставка", rate), ("валюта", currency)):
+            if not present and name not in missing_fields:
+                missing_fields.append(name)
+        prepared.append((row, geo, currency, rate))
+    if missing_fields:
+        fields = tuple(name for name in ("GEO", "ставка", "валюта") if name in missing_fields)
+        raise DestinationContractError("Could not determine required naming fields", code="missing_naming_fields", fields=fields)
+    rows = []
+    for row, geo, currency, rate in prepared:
+        product = _component(row["product"], "product") or advertiser_component
+        extracted_source = _component(row["source"], "source", limit=64)
+        extracted_approach = _component(row["approach"], "approach", limit=128)
+        source = default_source if preferences.get("source_override") is True else extracted_source or default_source
+        approach = default_approach if preferences.get("approach_override") is True else extracted_approach or default_approach
+        source = {"fb": "FB", "aso": "ASO"}.get(source.casefold(), source)
+        approach = {"slots": "Slots", "crash": "Crash"}.get(approach.casefold(), approach)
         if row["warnings"]:
             raise DestinationContractError("Destination needs tracking review", code="mephisto_tracking_warning")
         assert rate is not None and currency is not None and geo is not None

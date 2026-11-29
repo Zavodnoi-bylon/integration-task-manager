@@ -2,6 +2,11 @@
 
 ## Mephisto: полный нейминг и отказ до создания — production, 29 ноября
 
+Пользователь подтвердил работу новой формы 29 ноября. По прямому запросу удалён
+только тестовый Mephisto #212 (internal 282) с зависимостями; остальные тикеты,
+счётчики, доступы и idempotency сохранены. Dump/snapshot/receipt:
+`/home/teamactivity/maintenance/delete-mephisto-212-20261129T133759Z`.
+
 Code `be464db`, image `dest-bot-miniapp:20261129-mephisto-naming-be464db`.
 В формах Destination/черновика — FB / ASO / своё и Slots / Crash / своё;
 custom input включается выбором, каждую группу проверили одной строкой при
