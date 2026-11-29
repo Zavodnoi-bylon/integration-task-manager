@@ -34,7 +34,7 @@ class TicketDeletionPostgresTests(unittest.IsolatedAsyncioTestCase):
         if kind=='destination':
             options={'advertiser':NewAdvertiser('new','Advertiser'),'cap':30,'cap_mode':'daily'}
             if profile=='kalisto':options['details']=DestinationRequestDetails('Advertiser | Product | FB | BR | Slots | 16$ | cap 30','Product','own','Slots','BR',Decimal(16),'USD','https://example.test/?id=1')
-        if draft:options['source_draft']=DraftSubmission(draft,'Synthetic source','')
+        if draft:options['source_draft']=DraftSubmission(draft,'Synthetic source','',1)
         return await workflow.create_ticket(CreateTicketCommand(profile,Actor(100,'Fixture','client'),uuid4(),kind,'Synthetic source',**options))
 
     def command(self,result,profile='mephisto'):

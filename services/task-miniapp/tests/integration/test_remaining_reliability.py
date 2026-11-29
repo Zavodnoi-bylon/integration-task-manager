@@ -53,7 +53,7 @@ class RemainingReliabilityTests(unittest.IsolatedAsyncioTestCase):
         return CreateTicketCommand(
             profile, Actor(100, "Client", "client"),
             uuid5(NAMESPACE_URL, f"ticket-draft:{profile}:{draft_id}"), "general", "Note\n\nEdited source",
-            source_draft=DraftSubmission(draft_id, "Edited source", "Note"),
+            source_draft=DraftSubmission(draft_id, "Edited source", "Note", 1),
         )
 
     async def test_draft_commit_and_replay_are_atomic_in_both_profiles(self):

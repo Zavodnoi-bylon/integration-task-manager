@@ -35,6 +35,13 @@
   let ticketMutationPending = false;
   let ticketListScrollTop = 0;
   let navigationRequest = 0;
+  let sessionAuthPending = null;
+  let resumePending = null;
+  let resumeNeeded = false;
+  let draftMutationPending = false;
+  let draftConflict = false;
+  let draftRequest = 0;
+  const messageDrafts = new Map();
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -60,28 +67,65 @@
   }
 
   async function authenticate() {
-    if (state.csrf) {
-      try {
-        await api("/api/me");
-        return;
-      } catch (error) {
-        if (error.status !== 401 && error.status !== 403) throw error;
+    if (sessionAuthPending) return sessionAuthPending;
+    sessionAuthPending = (async () => {
+      let session;
+      const options = { method: "POST", skipCsrf: true, skipSessionRecovery: true, timeoutMs: 10000 };
+      try { session = await api("/api/session/restore", { ...options, body: {} }); }
+      catch (error) {
+        if (error.status !== 401) throw error;
+        if (!tg?.initData) throw friendlyError(401, "Откройте Mini App из меню Telegram-бота. Введённый текст остался в окне.");
+        session = await api("/api/session", { ...options, body: { init_data: tg.initData } });
       }
-    }
-    const initData = tg?.initData;
-    if (!initData) {
-      throw friendlyError(401, "Откройте Mini App из меню Telegram-бота.");
-    }
-    const session = await api("/api/session", {
-      method: "POST",
-      body: { init_data: initData },
-      skipCsrf: true,
-    });
-    state.csrf = session.csrf_token;
-    sessionStorage.setItem("miniapp_csrf", state.csrf);
+      const previous = state.sessionContext || state.me?.session_context;
+      if (previous && previous !== session.session_context) throw friendlyError(403, "Telegram-аккаунт изменился. Заново откройте Mini App из нужного аккаунта.");
+      state.sessionContext = session.session_context;
+      state.csrf = session.csrf_token;
+      try { sessionStorage.setItem("miniapp_csrf", state.csrf); } catch (_) { /* memory remains available */ }
+      return session;
+    })();
+    try { return await sessionAuthPending; } finally { sessionAuthPending = null; }
+  }
+
+  async function resumeWorkspace() {
+    if (!state.me || document.visibilityState === "hidden") return;
+    if (resumePending) return resumePending;
+    resumeNeeded = false;
+    const page = state.page;
+    const ticketId = state.currentTicket?.ticket_id;
+    const currentDraftId = state.currentDraft?.draft_id;
+    resumePending = (async () => {
+      try {
+        await authenticate();
+        state.me = await api("/api/me", { timeoutMs: 10000 });
+        renderIdentity();
+        if (currentDraftId && state.currentDraft?.draft_id === currentDraftId && !draftMutationPending) {
+          try {
+            const latest = await api(`/api/drafts/${currentDraftId}`, { timeoutMs: 10000 });
+            if (state.currentDraft?.draft_id === currentDraftId && !draftMutationPending && latest.version > state.currentDraft.version) showDraftConflict();
+          } catch (error) {
+            if (error.status === 404 && state.currentDraft?.draft_id === currentDraftId) showDraftConflict(true);
+            else throw error;
+          }
+        }
+        if (ticketId && page === "detail" && state.page === page && state.currentTicket?.ticket_id === ticketId && !ticketMutationPending) await openTicket(ticketId, { preserveComposer: true });
+        else if (page === "tickets" && state.page === page) await loadTickets({ preserveContents: true });
+      } catch (error) {
+        if (error.status === 403) showFatal(error);
+        else toast(error.message);
+      }
+    })();
+    try { return await resumePending; } finally { resumePending = null; }
   }
 
   function bindEvents() {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") resumeNeeded = true;
+      else if (resumeNeeded) resumeWorkspace();
+    });
+    window.addEventListener?.("blur", () => { resumeNeeded = true; });
+    window.addEventListener?.("focus", () => { if (resumeNeeded) resumeWorkspace(); });
+    window.addEventListener?.("pageshow", (event) => { if (event.persisted) resumeWorkspace(); });
     $("#retry-button").addEventListener("click", () => location.reload());
     $("#back-button").addEventListener("click", goBack);
     tg?.BackButton?.onClick(goBack);
@@ -189,6 +233,9 @@
     $("#draft-naming").addEventListener("input", () => markNamingManual("draft"));
     $("#draft-naming-reset").addEventListener("click", () => resetAutoNaming("draft"));
     $("#draft-save").addEventListener("click", saveCurrentDraft);
+    $("#draft-reload").addEventListener("click", () => {
+      if (state.currentDraft && window.confirm("Загрузить актуальную версию? Данные в форме будут заменены. Скопируйте нужные изменения перед загрузкой.")) openDraft(state.currentDraft.draft_id);
+    });
     $("#draft-submit").addEventListener("click", submitCurrentDraft);
     $("#draft-delete").addEventListener("click", deleteCurrentDraft);
     $("#draft-close").addEventListener("click", closeDraft);
@@ -544,14 +591,18 @@
     </button>`;
   }
 
-  async function openTicket(ticketId) {
+  async function openTicket(ticketId, { preserveComposer = false } = {}) {
     const request = ++navigationRequest;
     const sourceListScrollTop = state.page === "tickets" ? Math.max(0, window.scrollY || 0) : null;
     try {
-      const ticket = await api(`/api/tickets/${ticketId}`);
+      const ticket = await api(`/api/tickets/${ticketId}`, preserveComposer ? { timeoutMs: 10000 } : {});
       if (request !== navigationRequest) return;
       const scrollTop = Math.max(0, window.scrollY || 0);
       const refreshing = state.page === "detail" && state.currentTicket?.ticket_id === ticket.ticket_id;
+      const input = preserveComposer && refreshing ? $("#message-body") : null;
+      const text = input ? input.value : messageDrafts.get(ticketId) || "";
+      const selection = input && document.activeElement === input ? [input.selectionStart, input.selectionEnd] : null;
+      if (preserveComposer && refreshing) messageDrafts.set(ticketId, text);
       if (sourceListScrollTop !== null) ticketListScrollTop = sourceListScrollTop;
       else if (state.page !== "detail") ticketListScrollTop = 0;
       state.currentTicket = ticket;
@@ -564,8 +615,24 @@
       $("#page-title").innerHTML = `Тикет #${publicTicketNumber(ticket)}<span>.</span>`;
       $("#page-subtitle").textContent = typeLabel(ticket.ticket_type);
       renderTicketDetail(ticket);
+      if (preserveComposer && refreshing) {
+        const composer = $("#message-body");
+        if (composer) {
+          composer.value = text;
+          if (selection) { composer.focus({ preventScroll: true }); composer.setSelectionRange(...selection); }
+        } else if (text) $("#ticket-detail").insertAdjacentHTML("beforeend", `<section class="composer"><label>Неотправленный текст</label><textarea readonly rows="3">${escapeHtml(text)}</textarea></section>`);
+      }
       window.scrollTo(0, refreshing ? scrollTop : 0);
-    } catch (error) { if (request === navigationRequest) toast(error.message); }
+    } catch (error) {
+      if (request === navigationRequest) {
+        if (preserveComposer && error.status === 404 && state.currentTicket?.ticket_id === ticketId) {
+          const text = $("#message-body")?.value || messageDrafts.get(ticketId) || "";
+          state.currentTicket = null;
+          $("#ticket-detail").innerHTML = '<div class="empty">Тикет удалён или больше недоступен.</div>' + (text ? `<section class="composer"><label>Неотправленный текст</label><textarea readonly rows="3">${escapeHtml(text)}</textarea></section>` : "");
+        }
+        toast(error.message);
+      }
+    }
   }
 
   function renderTicketDetail(ticket) {
@@ -709,6 +776,7 @@
     buttons.forEach((button) => button.disabled = true);
     try {
       await api(path, { method: "POST", body });
+      if (path.endsWith("/messages")) messageDrafts.delete(state.currentTicket.ticket_id);
       toast(success);
       await openTicket(state.currentTicket.ticket_id);
     } catch (error) { toast(error.message); }
@@ -922,8 +990,10 @@
   }
 
   async function openDraft(draftId) {
+    const request = ++draftRequest;
     try {
       const draft = await api(`/api/drafts/${draftId}`);
+      if (request !== draftRequest) return;
       state.currentDraft = draft;
       $("#draft-title").textContent = `Черновик #${draft.draft_id}`;
       $("#draft-comment").value = draft.client_comment || "";
@@ -937,6 +1007,7 @@
       syncCapInput("#draft-cap", "draft-cap-mode");
       $("#draft-advertiser-search").value = "";
       await loadDraftAdvertisers(true);
+      if (request !== draftRequest) return;
       if (draft.advertiser_kind === "catalog" && draft.advertiser_key) {
         const select = $("#draft-advertiser-select");
         if (![...select.options].some((option) => option.value === draft.advertiser_key)) {
@@ -965,12 +1036,16 @@
       syncAutoNaming("draft");
       restoreMephistoNaming("draft", draft.mephisto_naming);
       showSubmitError("draft", "");
+      draftConflict = false;
+      $("#draft-conflict").classList.add("hidden");
+      setDraftButtons(false);
       toggleDraftType();
-      $("#draft-dialog").showModal();
+      if (!$("#draft-dialog").open) $("#draft-dialog").showModal();
     } catch (error) { toast(error.message); }
   }
 
   function closeDraft() {
+    draftRequest += 1;
     $("#draft-dialog").close();
     state.currentDraft = null;
     state.namingManual.draft = false;
@@ -1008,7 +1083,7 @@
     if (!body) throw friendlyError(422, "Укажите текст заявки");
     if (requireComplete && !type) throw friendlyError(422, "Выберите тип задачи");
     if (type !== "destination") {
-      return { type, body, client_comment: clientComment };
+      return { type, body, client_comment: clientComment, expected_version: state.currentDraft?.version };
     }
     const selected = $("#draft-advertiser-select").value;
     const capSelection = readCap("#draft-cap", "draft-cap-mode");
@@ -1020,6 +1095,7 @@
       advertiser = { kind: "catalog", key: selected };
     }
     const payload = {
+      expected_version: state.currentDraft?.version,
       type,
       advertiser,
       cap: capSelection.cap,
@@ -1080,40 +1156,67 @@
   }
 
   async function saveCurrentDraft() {
-    if (!state.currentDraft) return;
+    if (!state.currentDraft || draftMutationPending || draftConflict) return;
+    const id = state.currentDraft.draft_id;
+    draftMutationPending = true; setDraftButtons(true);
     try {
       const draft = await api(`/api/drafts/${state.currentDraft.draft_id}/save`, { method: "POST", body: draftPayload(false) });
-      state.currentDraft = draft;
+      if (state.currentDraft?.draft_id === id) state.currentDraft = draft;
       toast("Черновик сохранён");
       await loadDrafts();
-    } catch (error) { toast(error.message); }
+    } catch (error) { if (error.code === "draft_conflict") showDraftConflict(); toast(error.message); }
+    finally { draftMutationPending = false; setDraftButtons(draftConflict); }
   }
 
   async function submitCurrentDraft() {
-    if (!state.currentDraft) return;
+    if (!state.currentDraft || draftMutationPending || draftConflict) return;
+    const draftId = state.currentDraft.draft_id;
     clearFormErrors($("#draft-form"));
     showSubmitError("draft", "");
     const missing = missingDraftSubmitFields();
     if (missing.length) return showRequiredFields(missing);
     const button = $("#draft-submit");
-    button.disabled = true;
+    draftMutationPending = true; setDraftButtons(true);
     try {
       const result = await api(`/api/drafts/${state.currentDraft.draft_id}/submit`, { method: "POST", body: draftPayload(true) });
+      if (state.currentDraft?.draft_id !== draftId) return;
       closeDraft();
       toast(`Тикет #${publicTicketNumber(result)} создан`);
       await openTicket(result.ticket_id);
-    } catch (error) { showSubmitError("draft", error.message); toast(error.message); }
-    finally { button.disabled = false; }
+    } catch (error) {
+      if (state.currentDraft?.draft_id === draftId && Number.isInteger(error.draftVersion)) state.currentDraft.version = error.draftVersion;
+      if (error.code === "draft_conflict") showDraftConflict();
+      showSubmitError("draft", error.message); toast(error.message);
+    }
+    finally { draftMutationPending = false; setDraftButtons(draftConflict); }
   }
 
   async function deleteCurrentDraft() {
-    if (!state.currentDraft || !window.confirm("Удалить этот черновик?")) return;
+    if (!state.currentDraft || draftMutationPending || draftConflict || !window.confirm("Удалить этот черновик?")) return;
+    const id = state.currentDraft.draft_id;
+    draftMutationPending = true; setDraftButtons(true);
     try {
-      await api(`/api/drafts/${state.currentDraft.draft_id}`, { method: "DELETE" });
+      await api(`/api/drafts/${id}`, { method: "DELETE", body: { expected_version: state.currentDraft.version } });
+      if (state.currentDraft?.draft_id !== id) return;
       closeDraft();
       toast("Черновик удалён");
       await loadDrafts();
-    } catch (error) { toast(error.message); }
+    } catch (error) { if (error.code === "draft_conflict") showDraftConflict(); toast(error.message); }
+    finally { draftMutationPending = false; setDraftButtons(draftConflict); }
+  }
+
+  function setDraftButtons(disabled) {
+    for (const name of ["save", "submit", "delete"]) $("#draft-"+name).disabled = disabled;
+  }
+
+  function showDraftConflict(unavailable = false) {
+    draftConflict = true;
+    $("#draft-conflict").classList.remove("hidden");
+    $("#draft-conflict-message").textContent = unavailable
+      ? "Черновик уже отправлен или удалён на другом устройстве. Ваш текст остался в форме."
+      : "Черновик изменён на другом устройстве. Ваш текст остался в форме. Скопируйте нужные изменения перед загрузкой актуальной версии.";
+    $("#draft-reload").classList.toggle("hidden", unavailable);
+    setDraftButtons(true);
   }
 
   async function loadDraftAdvertisers(reset = true) {
@@ -1449,7 +1552,7 @@
       });
     } catch (error) {
       if (error.name === "AbortError") {
-        throw friendlyError(408, "Сводка не ответила вовремя. Повторите запрос.");
+        throw friendlyError(408, path.startsWith("/api/analytics/") ? "Сводка не ответила вовремя. Повторите запрос." : "Сервер не ответил вовремя. Введённый текст остался в окне.");
       }
       throw error;
     } finally {
@@ -1457,12 +1560,21 @@
     }
     if (!response.ok) {
       let detail = "Ошибка запроса";
-      try { detail = humanError((await response.json()).detail); } catch (_) { /* empty */ }
+      let data = {};
+      try { data = await response.json(); detail = humanError(data.detail); } catch (_) { /* empty */ }
+      if (!options.skipSessionRecovery && !path.startsWith("/api/session") && (response.status === 401 || (response.status === 403 && data.detail === "invalid CSRF token"))) {
+        await authenticate();
+        const retryHeaders = { ...headers };
+        if (retryHeaders["X-CSRF-Token"]) retryHeaders["X-CSRF-Token"] = state.csrf;
+        return performApi(path, { ...options, skipSessionRecovery: true }, retryHeaders, storageKey);
+      }
       // Network failures, server errors and conflicts can follow a commit.
       if (response.status >= 400 && response.status < 500 && ![408, 409, 429].includes(response.status)) {
         clearMutationKey(storageKey);
       }
-      throw friendlyError(response.status, detail);
+      const error = friendlyError(response.status, detail);
+      error.code = data.code; error.draftVersion = data.draft_version;
+      throw error;
     }
     const result = response.status === 204 ? null : await response.json();
     clearMutationKey(storageKey);
@@ -1474,6 +1586,7 @@
     const map = {
       "authentication required": "Нужно заново открыть Mini App из Telegram.",
       "session expired": "Сессия истекла. Откройте Mini App заново.",
+      "invalid initData": "Срок входа истёк. Заново откройте Mini App из Telegram. Введённый текст остался в окне.",
       "operation forbidden": "Это действие недоступно для вашей роли.",
       "state or idempotency conflict": "Тикет уже изменился. Обновите карточку.",
       "public reason is required": "Нужно указать причину.",

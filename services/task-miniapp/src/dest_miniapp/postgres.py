@@ -13,7 +13,7 @@ from psycopg import sql
 from psycopg_pool import AsyncConnectionPool
 
 from .gateway import AccessDenied
-from .sessions import IssuedSession, SessionRecord, SessionStore, token_hash
+from .sessions import IssuedSession, SessionRecord, SessionStore, token_hash, session_csrf
 from .use_cases import (
     IdempotencyConflict,
     IdempotencyLease,
@@ -66,7 +66,7 @@ class PostgresSessionStore(SessionStore):
         self, *, telegram_user_id: int, profile_key: str, ttl_seconds: int
     ) -> IssuedSession:
         session_id = secrets.token_urlsafe(48)
-        csrf_token = secrets.token_urlsafe(32)
+        csrf_token = session_csrf(session_id, profile_key)
         expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
         async with self._database.pool.connection() as connection:
             async with connection.transaction():
@@ -86,7 +86,7 @@ class PostgresSessionStore(SessionStore):
                     raise AccessDenied("membership inactive")
                 await connection.execute(
                     "DELETE FROM ticketing.miniapp_sessions "
-                    "WHERE profile_key=%s AND user_id=%s",
+                    "WHERE profile_key=%s AND user_id=%s AND expires_at<=now()",
                     (profile_key, row["user_id"]),
                 )
                 await connection.execute(
@@ -104,6 +104,21 @@ class PostgresSessionStore(SessionStore):
                     ),
                 )
         return IssuedSession(session_id, csrf_token, expires_at)
+
+    async def restore(self, session_id: str, *, profile_key: str) -> IssuedSession | None:
+        csrf = session_csrf(session_id, profile_key)
+        async with self._database.pool.connection() as connection:
+            async with connection.transaction():
+                row = await (await connection.execute(
+                    """SELECT s.expires_at FROM ticketing.miniapp_sessions s
+                    JOIN ticketing.memberships m ON m.profile_key=s.profile_key AND m.user_id=s.user_id
+                    WHERE s.session_hash=%s AND s.profile_key=%s AND s.expires_at>now() AND m.active
+                    FOR UPDATE OF s FOR SHARE OF m""", (token_hash(session_id), profile_key),
+                )).fetchone()
+                if row is None:
+                    return None
+                await connection.execute("UPDATE ticketing.miniapp_sessions SET csrf_hash=%s WHERE session_hash=%s", (token_hash(csrf), token_hash(session_id)))
+                return IssuedSession(session_id, csrf, row["expires_at"])
 
     async def get(self, session_id: str) -> SessionRecord | None:
         session_hash = token_hash(session_id)

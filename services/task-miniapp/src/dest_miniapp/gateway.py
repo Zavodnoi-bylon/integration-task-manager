@@ -125,7 +125,7 @@ class MiniAppGateway(Protocol):
     ) -> TicketDraftDetail: ...
 
     async def cancel_draft(
-        self, *, profile_key: str, actor: Actor, draft_id: int
+        self, *, profile_key: str, actor: Actor, draft_id: int, expected_version: int
     ) -> None: ...
 
     async def mark_draft_submitted(

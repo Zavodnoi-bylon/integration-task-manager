@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Callable, Protocol
 
@@ -26,6 +26,8 @@ class IssuedSession:
 
 
 class SessionStore(Protocol):
+    async def restore(self, session_id: str, *, profile_key: str) -> IssuedSession | None: ...
+
     async def rotate(self, *, telegram_user_id: int, profile_key: str,
                      ttl_seconds: int) -> IssuedSession: ...
 
@@ -36,6 +38,11 @@ class SessionStore(Protocol):
 
 def token_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def session_csrf(session_id: str, profile_key: str) -> str:
+    # Reconstruct only from the HttpOnly cookie; no token/plaintext secrets in the DB.
+    return hmac.new(session_id.encode(), ("miniapp-csrf:"+profile_key).encode(), hashlib.sha256).hexdigest()
 
 
 def csrf_matches(record: SessionRecord, candidate: str | None) -> bool:
@@ -49,19 +56,17 @@ class MemorySessionStore:
 
     def __init__(self, *, clock: Callable[[], datetime] | None = None) -> None:
         self._records: dict[str, SessionRecord] = {}
-        self._user_sessions: dict[tuple[str, int], str] = {}
         self._lock = asyncio.Lock()
         self._clock = clock or (lambda: datetime.now(UTC))
 
     async def rotate(self, *, telegram_user_id: int, profile_key: str,
                      ttl_seconds: int) -> IssuedSession:
         async with self._lock:
-            identity = (profile_key, telegram_user_id)
-            previous_hash = self._user_sessions.pop(identity, None)
-            if previous_hash:
-                self._records.pop(previous_hash, None)
+            for key, record in list(self._records.items()):
+                if record.expires_at <= self._clock():
+                    self._records.pop(key, None)
             session_id = secrets.token_urlsafe(48)
-            csrf_token = secrets.token_urlsafe(32)
+            csrf_token = session_csrf(session_id, profile_key)
             session_hash = token_hash(session_id)
             expires_at = self._clock() + timedelta(seconds=ttl_seconds)
             self._records[session_hash] = SessionRecord(
@@ -71,7 +76,6 @@ class MemorySessionStore:
                 profile_key=profile_key,
                 expires_at=expires_at,
             )
-            self._user_sessions[identity] = session_hash
             return IssuedSession(session_id, csrf_token, expires_at)
 
     async def get(self, session_id: str) -> SessionRecord | None:
@@ -82,17 +86,20 @@ class MemorySessionStore:
                 return None
             if record.expires_at <= self._clock():
                 self._records.pop(session_hash, None)
-                self._user_sessions.pop(
-                    (record.profile_key, record.telegram_user_id), None
-                )
                 return None
             return record
 
     async def invalidate(self, session_id: str) -> None:
         session_hash = token_hash(session_id)
         async with self._lock:
-            record = self._records.pop(session_hash, None)
-            if record:
-                self._user_sessions.pop(
-                    (record.profile_key, record.telegram_user_id), None
-                )
+            self._records.pop(session_hash, None)
+
+    async def restore(self, session_id: str, *, profile_key: str) -> IssuedSession | None:
+        async with self._lock:
+            key = token_hash(session_id)
+            record = self._records.get(key)
+            if record is None or record.profile_key != profile_key or record.expires_at <= self._clock():
+                return None
+            csrf = session_csrf(session_id, profile_key)
+            self._records[key] = replace(record, csrf_hash=token_hash(csrf))
+            return IssuedSession(session_id, csrf, record.expires_at)

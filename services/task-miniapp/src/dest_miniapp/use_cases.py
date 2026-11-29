@@ -30,6 +30,10 @@ class IdempotencyConflict(RuntimeError):
     pass
 
 
+class DraftConflict(RuntimeError):
+    pass
+
+
 class TicketDeletionBusy(RuntimeError):
     pass
 
@@ -102,6 +106,7 @@ class DraftSubmission:
     draft_id: int
     edited_body: str
     client_comment: str
+    expected_version: int | None = None
 
 
 @dataclass(frozen=True)

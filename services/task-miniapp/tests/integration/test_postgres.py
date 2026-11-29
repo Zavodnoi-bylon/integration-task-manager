@@ -595,6 +595,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
             actor=author,
             draft_id=row["draft_id"],
             payload=DraftSaveInput(
+                expected_version=1,
                 advertiser={"kind": "catalog", "key": "adv-1"},
                 cap=25,
                 body="Edited offer",
@@ -609,6 +610,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
             actor=author,
             draft_id=row["draft_id"],
             payload=DraftSaveInput(
+                expected_version=saved.version,
                 advertiser={"kind": "catalog", "key": "adv-1"},
                 cap="uncap",
                 body="Edited offer",
@@ -637,7 +639,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         second = await store.rotate(
             telegram_user_id=100, profile_key="kalisto", ttl_seconds=600
         )
-        self.assertIsNone(await store.get(first.session_id))
+        self.assertIsNotNone(await store.get(first.session_id))
         self.assertIsNotNone(await store.get(second.session_id))
 
         gateway = PostgresMiniAppGateway(

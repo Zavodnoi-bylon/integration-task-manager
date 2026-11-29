@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import hashlib
+import hmac
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -49,6 +51,7 @@ from .dto import (
     TicketDraftSummary,
     TicketDeleteInput,
     TicketDeleteResponse,
+    DraftVersionInput,
 )
 from .domain import (
     ActionForbidden,
@@ -74,6 +77,7 @@ from .use_cases import (
     DeleteTicketCommand,
     TicketDeletionBusy,
     TicketDeletionNumberMismatch,
+    DraftConflict,
     CatalogAdvertiser,
     CreateTicketCommand,
     DraftSubmission,
@@ -165,7 +169,7 @@ def create_app(
             await sessions.invalidate(session_id)
             raise HTTPException(status_code=403, detail="membership inactive")
         if actor.is_buyer(settings.profile_key) and not (
-            request.url.path in {"/api/me", "/api/session", "/api/help", "/api/tickets"}
+            request.url.path in {"/api/me", "/api/session", "/api/session/restore", "/api/help", "/api/tickets"}
             or request.url.path.startswith("/api/tickets/")
         ):
             raise AccessDenied("buyers have only ordinary tickets")
@@ -178,6 +182,10 @@ def create_app(
     @app.exception_handler(AccessDenied)
     async def access_denied_handler(_request: Request, _exc: AccessDenied):
         return _error_response(403, "operation forbidden")
+
+    @app.exception_handler(DraftConflict)
+    async def draft_conflict_handler(_request: Request, _exc: DraftConflict):
+        return _error_response(409, "Черновик изменён на другом устройстве. Ваш текст остался в форме. Загрузите актуальную версию перед сохранением или отправкой.", code="draft_conflict")
 
     @app.exception_handler(TicketDeletionBusy)
     async def deletion_busy_handler(_request: Request, _exc: TicketDeletionBusy):
@@ -207,7 +215,7 @@ def create_app(
             detail = "Сервис обработки вернул некорректный результат. Тикет не создан. Данные остались в форме. Передайте ошибку технарю."
         # Only fixed categories and field names: never log the offer, URL, token or raw exception.
         logging.getLogger(__name__).warning("destination_rejected profile=%s category=%s missing_fields=%s", settings.profile_key, code, ",".join(fields) or "none")
-        return _error_response(status, detail, code=code, missing_fields=list(fields))
+        return _error_response(status, detail, code=code, missing_fields=list(fields), **({"draft_version": exc.draft_version} if getattr(exc,"draft_version",None) is not None else {}))
 
     @app.exception_handler(InsufficientPrivilege)
     async def registration_denied_handler(_request: Request, exc: InsufficientPrivilege):
@@ -241,7 +249,8 @@ def create_app(
         return _error_response(503, "backend temporarily unavailable")
 
     @app.post("/api/session", status_code=201)
-    async def create_session(payload: SessionRequest, request: Request, response: Response):
+    async def create_session(payload: SessionRequest, request: Request, response: Response,
+                             session_id: str | None = Cookie(default=None, alias=settings.session_cookie_name)):
         if request.headers.get("origin") != settings.allowed_origin:
             raise HTTPException(status_code=403, detail="origin forbidden")
         try:
@@ -257,6 +266,12 @@ def create_app(
         )
         if not actor.active:
             raise HTTPException(status_code=403, detail="membership inactive")
+        if session_id:
+            current = await sessions.get(session_id)
+            if current and current.profile_key == settings.profile_key and current.telegram_user_id == actor.telegram_user_id:
+                issued = await sessions.restore(session_id, profile_key=settings.profile_key)
+                if issued:
+                    return {"role":actor.role,"profile":{"key":settings.profile_key,"name":settings.profile_name},"csrf_token":issued.csrf_token,"session_context":_session_context(settings,actor)}
         issued = await sessions.rotate(
             telegram_user_id=actor.telegram_user_id,
             profile_key=settings.profile_key,
@@ -275,7 +290,20 @@ def create_app(
             "role": actor.role,
             "profile": {"key": settings.profile_key, "name": settings.profile_name},
             "csrf_token": issued.csrf_token,
+            "session_context": _session_context(settings, actor),
         }
+
+    @app.post("/api/session/restore")
+    async def restore_session(_payload: EmptyInput, request: Request,
+                              auth: Authenticated = Depends(authenticated),
+                              session_id: str | None = Cookie(default=None, alias=settings.session_cookie_name)):
+        if request.headers.get("origin") != settings.allowed_origin:
+            raise HTTPException(status_code=403, detail="origin forbidden")
+        assert session_id is not None
+        issued = await sessions.restore(session_id, profile_key=settings.profile_key)
+        if issued is None:
+            raise HTTPException(status_code=401, detail="session expired")
+        return {"role":auth.actor.role,"profile":{"key":settings.profile_key,"name":settings.profile_name},"csrf_token":issued.csrf_token,"session_context":_session_context(settings,auth.actor)}
 
     @app.delete("/api/session", status_code=204)
     async def delete_session(
@@ -301,6 +329,7 @@ def create_app(
         actor = auth.actor
         return {
             "display_name": actor.display_name,
+            "session_context": _session_context(settings, actor),
             "role": actor.role,
             "profile": {"key": settings.profile_key, "name": settings.profile_name},
             "links": {
@@ -470,6 +499,7 @@ def create_app(
             raise ResourceNotFound
         _require_csrf(auth, csrf_token)
         _validate_draft_shape(settings.profile_key, payload)
+        _require_draft_version(payload)
         result = await gateway.save_draft(
             profile_key=settings.profile_key,
             actor=auth.actor,
@@ -481,16 +511,19 @@ def create_app(
     @app.delete("/api/drafts/{draft_id}", status_code=204)
     async def cancel_draft(
         draft_id: int,
+        payload: DraftVersionInput,
         auth: Authenticated = Depends(authenticated),
         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     ) -> Response:
         if draft_id <= 0:
             raise ResourceNotFound
         _require_csrf(auth, csrf_token)
+        _require_draft_version(payload)
         await gateway.cancel_draft(
             profile_key=settings.profile_key,
             actor=auth.actor,
             draft_id=draft_id,
+            expected_version=payload.expected_version,
         )
         return Response(status_code=204)
 
@@ -507,13 +540,18 @@ def create_app(
         if auth.actor.is_buyer(settings.profile_key) and payload.type != "general":
             raise AccessDenied("buyers can create only general tickets")
         _validate_destination_submission(settings.profile_key, payload)
-        await gateway.get_draft(
+        _require_draft_version(payload)
+        current = await gateway.get_draft(
             profile_key=settings.profile_key,
             actor=auth.actor,
             draft_id=draft_id,
             include_submitted=True,
         )
+        current = _validate_output(TicketDraftDetail, current)
+        if current.status != "submitted" and current.version != payload.expected_version:
+            raise DraftConflict
         save_payload = DraftSaveInput(
+            expected_version=payload.expected_version,
             type=payload.type,
             mephisto_naming=(payload.mephisto_naming.model_dump() if isinstance(payload, DestinationDraftSubmitInput) and payload.mephisto_naming is not None else None),
             advertiser=(
@@ -561,10 +599,11 @@ def create_app(
         async def create_or_preserve(command: CreateTicketCommand):
             try:
                 return await mutations.create_ticket(command)
-            except DestinationFormattingError:
+            except DestinationFormattingError as exc:
                 try:
-                    await gateway.save_draft(profile_key=settings.profile_key, actor=auth.actor,
-                                             draft_id=draft_id, payload=save_payload)
+                    saved = await gateway.save_draft(profile_key=settings.profile_key, actor=auth.actor,
+                                                     draft_id=draft_id, payload=save_payload)
+                    exc.draft_version = saved.version if hasattr(saved,"version") else saved["version"]
                 except ResourceNotFound:
                     pass  # A different successful submission must not be overwritten.
                 raise
@@ -593,7 +632,7 @@ def create_app(
                     else None
                 ),
                 source_draft=DraftSubmission(
-                    draft_id, save_payload.body, save_payload.client_comment,
+                    draft_id, save_payload.body, save_payload.client_comment, payload.expected_version,
                 ),
                 mephisto_naming=_command_naming(payload.mephisto_naming) if isinstance(payload, DestinationDraftSubmitInput) else None,
             )
@@ -904,6 +943,15 @@ def _error_response(status_code: int, detail: str, **context: object):
     from fastapi.responses import JSONResponse
 
     return JSONResponse(status_code=status_code, content={"detail": detail, **context})
+
+
+def _session_context(settings: Settings, actor: Actor) -> str:
+    return hmac.new(settings.bot_token.encode(), f"miniapp-identity:{settings.profile_key}:{actor.telegram_user_id}".encode(), hashlib.sha256).hexdigest()
+
+
+def _require_draft_version(payload: DraftVersionInput) -> None:
+    if payload.expected_version is None:
+        raise HTTPException(status_code=428, detail="Обновите Mini App и заново откройте черновик перед сохранением или отправкой. Скопируйте несохранённый текст перед обновлением.")
 
 
 def _validate_output(model, value):  # type: ignore[no-untyped-def]

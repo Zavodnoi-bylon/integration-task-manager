@@ -8,7 +8,7 @@ class DraftSubmissionRecoveryTests(TestCase):
     def test_submit_retries_after_lost_reply_return_original_ticket(self):
         client, gateway = make_client()
         csrf = login(client).json()["csrf_token"]
-        payload = {"type": "general", "body": "Synthetic task", "client_comment": "note"}
+        payload = {"type": "general", "body": "Synthetic task", "client_comment": "note", "expected_version":1}
         first = client.post("/api/drafts/7/submit", json=payload, headers={"X-CSRF-Token": csrf})
         self.assertEqual(first.status_code, 201)
         repeated = client.post("/api/drafts/7/submit", json=payload, headers={"X-CSRF-Token": csrf})
@@ -21,7 +21,7 @@ class DraftSubmissionRecoveryTests(TestCase):
         csrf = login(client).json()["csrf_token"]
         gateway.mark_draft_submitted = AsyncMock(side_effect=RuntimeError("late failure"))
         result = client.post(
-            "/api/drafts/7/submit", json={"type": "general", "body": "Synthetic task"},
+            "/api/drafts/7/submit", json={"type": "general", "body": "Synthetic task", "expected_version":1},
             headers={"X-CSRF-Token": csrf},
         )
         self.assertEqual(result.status_code, 201)

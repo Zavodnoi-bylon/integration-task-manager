@@ -24,6 +24,7 @@ from .gateway import AccessDenied, AdvertiserQuery, ResourceNotFound, TicketQuer
 from .models import Actor, TelegramIdentity
 from .postgres import PostgresDatabase
 from .use_cases import (
+    DraftConflict,
     AdvertiserCatalogPort,
     DestinationFormatRequest,
     DestinationFormatResult,
@@ -680,6 +681,8 @@ class PostgresMiniAppGateway:
     ) -> TicketDraftDetail:
         self._profile(profile_key)
         advertiser_kind = payload.advertiser.kind if payload.advertiser else None
+        if payload.expected_version is None:
+            raise DraftConflict
         advertiser_key = (
             payload.advertiser.key
             if payload.advertiser and payload.advertiser.kind == "catalog"
@@ -722,7 +725,7 @@ class PostgresMiniAppGateway:
                         FROM ticketing.telegram_users u
                         WHERE d.author_user_id=u.user_id AND d.profile_key=%s
                           AND d.draft_id=%s AND u.telegram_user_id=%s
-                          AND d.status='draft'
+                          AND d.status='draft' AND d.version=%s
                         RETURNING d.draft_id
                         """,
                         (
@@ -750,17 +753,20 @@ class PostgresMiniAppGateway:
                             profile_key,
                             draft_id,
                             actor.telegram_user_id,
+                            payload.expected_version,
                         ),
                     )
                 ).fetchone()
                 if row is None:
+                    exists = await (await connection.execute("SELECT 1 FROM ticketing.ticket_drafts d JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id WHERE d.profile_key=%s AND d.draft_id=%s AND u.telegram_user_id=%s AND d.status='draft'", (profile_key,draft_id,actor.telegram_user_id))).fetchone()
+                    if exists:
+                        raise DraftConflict
                     raise ResourceNotFound
-        return await self.get_draft(
-            profile_key=profile_key, actor=actor, draft_id=draft_id
-        )
+                saved = await (await connection.execute(_DRAFT_SQL+" WHERE d.profile_key=%s AND d.draft_id=%s", (profile_key,draft_id))).fetchone()
+                return _draft_detail(saved)
 
     async def cancel_draft(
-        self, *, profile_key: str, actor: Actor, draft_id: int
+        self, *, profile_key: str, actor: Actor, draft_id: int, expected_version: int
     ) -> None:
         self._profile(profile_key)
         async with self._database.pool.connection() as connection:
@@ -772,14 +778,15 @@ class PostgresMiniAppGateway:
                     FROM ticketing.telegram_users u
                     WHERE d.author_user_id=u.user_id AND d.profile_key=%s
                       AND d.draft_id=%s AND u.telegram_user_id=%s
-                      AND d.status='draft'
+                      AND d.status='draft' AND d.version=%s
                     RETURNING d.draft_id
                     """,
-                    (profile_key, draft_id, actor.telegram_user_id),
+                    (profile_key, draft_id, actor.telegram_user_id, expected_version),
                 )
             ).fetchone()
         if row is None:
-            raise ResourceNotFound
+            await self.get_draft(profile_key=profile_key,actor=actor,draft_id=draft_id)
+            raise DraftConflict
 
     async def mark_draft_submitted(
         self,
@@ -865,7 +872,7 @@ SELECT d.draft_id,d.profile_key,d.source_body,d.client_comment,d.edited_body,
        d.cap_unlimited,d.cap_mode,d.ticket_type,d.naming,d.offer_name,d.platform,
        d.approach,d.geo,d.rate,d.currency,
        d.landing_url,d.clickid_subid,d.additional,d.important_comment,d.mephisto_naming,
-       d.forward_origin_name,d.created_at,d.updated_at
+       d.forward_origin_name,d.created_at,d.updated_at,d.version,d.status
 FROM ticketing.ticket_drafts d
 JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
 """
@@ -942,6 +949,7 @@ def _draft_detail(row: dict[str, Any]) -> TicketDraftDetail:
             "additional": row["additional"],
         }
     return TicketDraftDetail(
+        version=row["version"],status=row["status"],
         **_draft_summary(row).model_dump(),
         source_body=row["source_body"],
         edited_body=row["edited_body"],

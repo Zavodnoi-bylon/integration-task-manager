@@ -51,7 +51,7 @@ class MephistoSubmissionTests(unittest.TestCase):
 
     def test_failed_draft_keeps_edits_and_choices(self):
         client, gateway, headers=self.client()
-        body=payload(client_comment='Keep this note')
+        body=payload(client_comment='Keep this note',expected_version=1)
         with patch.object(StubMutations,'create_ticket',AsyncMock(side_effect=DestinationFormattingError('bad URL',code='destination_query_changed'))):
             response=client.post('/api/drafts/7/submit',json=body,headers=headers)
         self.assertEqual(response.status_code,502)
@@ -60,6 +60,10 @@ class MephistoSubmissionTests(unittest.TestCase):
         self.assertEqual(draft['edited_body'],'Source offer')
         self.assertEqual(draft['client_comment'],'Keep this note')
         self.assertEqual(draft['mephisto_naming']['approach'],'Crash')
+        self.assertEqual(response.json()['draft_version'],2)
+        body['expected_version']=2
+        body['body']='Corrected source'
+        self.assertEqual(client.post('/api/drafts/7/submit',json=body,headers=headers).status_code,201)
 
     def test_missing_fields_are_a_complete_list_without_a_wait_suggestion(self):
         for fields in [('GEO',),('ставка',),('валюта',),('ссылка на лендинг',),('GEO','ставка','валюта')]:
@@ -87,7 +91,7 @@ class MephistoSubmissionTests(unittest.TestCase):
 
     def test_partial_custom_value_can_be_saved_but_cannot_be_submitted(self):
         client, _, headers=self.client()
-        body=payload(mephisto_naming={'source':'','approach':'Slots','source_override':True})
+        body=payload(mephisto_naming={'source':'','approach':'Slots','source_override':True},expected_version=1)
         self.assertEqual(client.post('/api/drafts/7/save',json=body,headers=headers).status_code,200)
         self.assertEqual(client.post('/api/drafts/7/submit',json=body,headers=headers).status_code,422)
 

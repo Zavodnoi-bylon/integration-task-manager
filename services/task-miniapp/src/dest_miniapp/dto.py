@@ -279,6 +279,8 @@ class TicketDraftSummary(StrictOutput):
 
 
 class TicketDraftDetail(TicketDraftSummary):
+    version: int = Field(default=1, ge=1)
+    status: Literal["draft", "submitted"] = "draft"
     source_body: str = Field(min_length=1, max_length=16_384)
     edited_body: str = Field(min_length=1, max_length=16_384)
     advertiser_kind: Literal["catalog", "new"] | None = None
@@ -293,7 +295,11 @@ class TicketDraftDetail(TicketDraftSummary):
     mephisto_naming: MephistoNamingDraftInput | None = None
 
 
-class DraftSaveInput(StrictInput):
+class DraftVersionInput(StrictInput):
+    expected_version: StrictInt | None = Field(default=None, ge=1)
+
+
+class DraftSaveInput(DraftVersionInput):
     type: Literal["general", "destination"] | None = None
     advertiser: AdvertiserInput | None = None
     cap: CapValue | None = None
@@ -305,13 +311,13 @@ class DraftSaveInput(StrictInput):
     mephisto_naming: MephistoNamingDraftInput | None = None
 
 
-class GeneralDraftSubmitInput(StrictInput):
+class GeneralDraftSubmitInput(DraftVersionInput):
     type: Literal["general"]
     body: str = Field(min_length=1, max_length=16_384)
     client_comment: str = Field(default="", max_length=16_384)
 
 
-class DestinationDraftSubmitInput(StrictInput):
+class DestinationDraftSubmitInput(DraftVersionInput):
     type: Literal["destination"]
     advertiser: AdvertiserInput
     cap: CapValue

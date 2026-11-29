@@ -37,7 +37,7 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
     async def test_failed_preparation_creates_nothing_and_edited_retry_succeeds_once(self):
         draft=await self.setup_draft();formatter=ToggleFormatter()
         workflow=TicketWorkflow(PostgresTicketMutationUow(self.db,technical_actor_telegram_id=200),advertisers=fixtures.Catalog(),destination_formatter=formatter,idempotency_reservations=PostgresIdempotencyReservations(self.db,poll_seconds=.01))
-        command=CreateTicketCommand('mephisto',Actor(100,'Fixture','client'),uuid5(NAMESPACE_URL,f'ticket-draft:mephisto:{draft}'),'destination','Bad source',advertiser=CatalogAdvertiser('catalog','key'),cap=30,cap_mode='daily',source_draft=DraftSubmission(draft,'Bad source',''))
+        command=CreateTicketCommand('mephisto',Actor(100,'Fixture','client'),uuid5(NAMESPACE_URL,f'ticket-draft:mephisto:{draft}'),'destination','Bad source',advertiser=CatalogAdvertiser('catalog','key'),cap=30,cap_mode='daily',source_draft=DraftSubmission(draft,'Bad source','',1))
         with self.assertRaises(DestinationFormattingError):await workflow.create_ticket(command)
         async with self.db.pool.connection() as c:
             counts=await(await c.execute("SELECT (SELECT count(*) FROM ticketing.tickets) AS tickets,(SELECT count(*) FROM ticketing.ticket_events) AS events,(SELECT count(*) FROM ticketing.outbox) AS outbox")).fetchone()
@@ -47,7 +47,7 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
         async with await psycopg.AsyncConnection.connect(fixtures.DSN) as admin:
             self.assertEqual((await(await admin.execute('SELECT count(*) FROM ticketing.profile_ticket_counters')).fetchone())[0],0)
         formatter.fail=False
-        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source',''),mephisto_naming=MephistoNamingOptions('ASO','Crash',True,True))
+        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source','',1),mephisto_naming=MephistoNamingOptions('ASO','Crash',True,True))
         first=await workflow.create_ticket(corrected)
         replay=await workflow.create_ticket(corrected)
         self.assertEqual(first.ticket_id,replay.ticket_id)
@@ -62,7 +62,7 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
         draft=await self.setup_draft()
         gateway=PostgresMiniAppGateway(self.db,profile_key='mephisto',profile_name='Mephisto',advertiser_catalog=fixtures.EmptyCatalog(),postback_service=fixtures.EmptyPostbacks())
         actor=Actor(100,'Fixture','client')
-        saved=await gateway.save_draft(profile_key='mephisto',actor=actor,draft_id=draft,payload=DraftSaveInput(type='destination',body='Edited source',mephisto_naming={'source':'','approach':'Crash','source_override':True,'approach_override':True}))
+        saved=await gateway.save_draft(profile_key='mephisto',actor=actor,draft_id=draft,payload=DraftSaveInput(expected_version=1,type='destination',body='Edited source',mephisto_naming={'source':'','approach':'Crash','source_override':True,'approach_override':True}))
         self.assertEqual(saved.mephisto_naming.source,'')
         loaded=await gateway.get_draft(profile_key='mephisto',actor=actor,draft_id=draft)
         self.assertEqual(loaded.mephisto_naming.approach,'Crash')

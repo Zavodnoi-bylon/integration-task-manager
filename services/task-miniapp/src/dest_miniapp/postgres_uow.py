@@ -22,6 +22,7 @@ from .permissions import can_delete_tickets
 from .postgres import PostgresDatabase, lock_idempotency_scope, mutation_result_json
 from .use_cases import (
     AddMessageCommand,
+    DraftConflict,
     DeleteTicketCommand,
     TicketDeletionResult,
     TicketDeletionBusy,
@@ -102,12 +103,14 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     raise AccessDenied("buyers can create only general tickets")
                 if context.source_draft is not None:
                     draft = await (await connection.execute(
-                        "SELECT status FROM ticketing.ticket_drafts "
+                        "SELECT status,version FROM ticketing.ticket_drafts "
                         "WHERE draft_id=%s AND profile_key=%s AND author_user_id=%s FOR UPDATE",
                         (context.source_draft.draft_id, context.profile_key, actor_id),
                     )).fetchone()
                     if draft is None or draft["status"] != "draft":
                         raise ResourceNotFound
+                    if draft["version"] != context.source_draft.expected_version:
+                        raise DraftConflict
                 row = await (
                     await connection.execute(
                         """

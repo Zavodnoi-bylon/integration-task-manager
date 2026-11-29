@@ -29,7 +29,7 @@ from dest_miniapp.gateway import (
 from dest_miniapp.models import Actor, TelegramIdentity
 from dest_miniapp.sessions import MemorySessionStore
 from dest_miniapp.settings import Settings
-from dest_miniapp.use_cases import IdempotencyConflict, MutationResult
+from dest_miniapp.use_cases import IdempotencyConflict, MutationResult, DraftConflict
 from test_auth import TOKEN, signed_init_data
 
 
@@ -145,6 +145,7 @@ class FakeGateway:
         self.drafts = {
             7: {
                 "draft_id": 7,
+                "version": 1,
                 "source_preview": "Forwarded offer",
                 "source_body": "Forwarded offer",
                 "client_comment": "Client note",
@@ -276,12 +277,14 @@ class FakeGateway:
         self.profiles_seen.append(profile_key)
         if draft_id not in self.drafts or (draft_id in self.submitted_draft_ids and not include_submitted):
             raise ResourceNotFound
-        return dict(self.drafts[draft_id])
+        return {**self.drafts[draft_id], "status": "submitted" if draft_id in self.submitted_draft_ids else "draft"}
 
     async def save_draft(self, *, profile_key, actor, draft_id, payload):
         draft = await self.get_draft(
             profile_key=profile_key, actor=actor, draft_id=draft_id
         )
+        if draft['version'] != payload.expected_version:raise DraftConflict
+        draft['version'] += 1
         draft.update(
             edited_body=payload.body,
             client_comment=payload.client_comment,
@@ -306,7 +309,7 @@ class FakeGateway:
         self.drafts[draft_id] = draft
         return dict(draft)
 
-    async def cancel_draft(self, *, profile_key, actor, draft_id):
+    async def cancel_draft(self, *, profile_key, actor, draft_id, expected_version):
         await self.get_draft(profile_key=profile_key, actor=actor, draft_id=draft_id)
         self.drafts.pop(draft_id)
 
@@ -703,14 +706,14 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 401)
 
-    def test_repeated_login_invalidates_previous_session(self) -> None:
+    def test_repeated_login_preserves_existing_cookie_session(self) -> None:
         client, gateway = make_client()
         first = login(client)
         old_session = first.cookies.get("kalisto_session")
         self.assertIsNotNone(old_session)
         self.assertEqual(login(client).status_code, 201)
         old_record = asyncio.run(gateway.session_store.get(old_session))
-        self.assertIsNone(old_record)
+        self.assertIsNotNone(old_record)
 
     def test_live_cookie_can_rotate_session_to_restore_csrf(self) -> None:
         client, _ = make_client()
@@ -1208,6 +1211,7 @@ class ApiTests(unittest.TestCase):
         saved = client.post(
             "/api/drafts/7/save",
             json={
+                "expected_version": 1,
                 "advertiser": None,
                 "cap": None,
                 "body": "Edited offer",
@@ -1222,6 +1226,7 @@ class ApiTests(unittest.TestCase):
         submitted = client.post(
             "/api/drafts/7/submit",
             json={
+                "expected_version": 2,
                 "type": "destination",
                 "advertiser": {"kind": "catalog", "key": "adv-1"},
                 "cap": 25,
@@ -1246,6 +1251,7 @@ class ApiTests(unittest.TestCase):
         saved = client.post(
             "/api/drafts/7/save",
             json={
+                "expected_version": 1,
                 "type": "destination",
                 "advertiser": {"kind": "catalog", "key": "adv-1"},
                 "cap": "uncap",
@@ -1267,6 +1273,7 @@ class ApiTests(unittest.TestCase):
         submitted = client.post(
             "/api/drafts/7/submit",
             json={
+                "expected_version": 2,
                 "type": "destination",
                 "advertiser": {"kind": "catalog", "key": "adv-1"},
                 "cap": "uncap",
@@ -1317,6 +1324,7 @@ class ApiTests(unittest.TestCase):
         submitted = client.post(
             "/api/drafts/7/submit",
             json={
+                "expected_version": 1,
                 "type": "general",
                 "body": "Обычная задача",
                 "client_comment": "Контекст",
@@ -1336,10 +1344,10 @@ class ApiTests(unittest.TestCase):
     def test_draft_delete_requires_csrf(self) -> None:
         client, gateway = make_client()
         csrf = login(client).json()["csrf_token"]
-        self.assertEqual(client.delete("/api/drafts/7").status_code, 403)
+        self.assertEqual(client.request("DELETE","/api/drafts/7",json={"expected_version":1}).status_code, 403)
         self.assertEqual(
-            client.delete(
-                "/api/drafts/7", headers={"X-CSRF-Token": csrf}
+            client.request(
+                "DELETE", "/api/drafts/7", json={"expected_version":1}, headers={"X-CSRF-Token": csrf}
             ).status_code,
             204,
         )
