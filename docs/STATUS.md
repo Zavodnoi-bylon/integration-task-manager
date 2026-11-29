@@ -1,5 +1,37 @@
 # Проверенное состояние — 29 ноября 2026
 
+## Удаление тикетов только владельцем — production, 29 ноября
+
+Code `c88743e`, общий image `dest-bot-miniapp:20261129-owner-deletion-c88743e`.
+Кнопка в карточке и DELETE API доступны только активному Telegram ID 8989453853
+в обоих профилях. Роль admin/technician/supervisor доступа не даёт. Подтверждение
+содержит публичный номер; Back отменяет действие. Проверки — API/use case/UOW/SQL.
+
+Migration 0022 сохраняет полный aggregate в приватный deleted_ticket_archives и
+атомарно удаляет рабочие записи; submitted-черновик становится cancelled, counters
+и create-idempotency остаются. Активная доставка блокирует удаление. Runtime не
+получил широких DELETE прав и чтения архива. Восстановление и карта файлов:
+[OWNER_TICKET_DELETION](OWNER_TICKET_DELETION.md).
+
+110 root, 165 Mini App/API, 42 PostgreSQL и 25 Node tests пройдены. Chrome — 18
+проверок при каждой ширине 320/360/390 px, оба профиля. Реальный production dump
+восстановлен в owner_deletion_restore_20261129: после migration 0022 сохранены
+все 27 прежних таблиц. Проверены rollback после сохранения архива, повтор/
+конкурентное удаление, граница профилей, номера, связанные черновики и outbox.
+
+Четыре web/worker healthy, restarts=0; остальные 11 контейнеров сохранили ID/restarts.
+Admission/membership, profile env и ledger 0001–0021 сохранены. Runtime/source и
+source-mephisto снова используют общий релиз; временный MEPHISTO_IMAGE_TAG убран.
+HTTPS assets совпали с release. Существующие тикеты выпуск не удалял.
+Source: `/home/teamactivity/integration-task-manager/releases/20261129Towner-deletion-c88743e`.
+Backup/receipt: `/home/teamactivity/maintenance/owner-deletion-c88743e/verified.json`;
+restore/tests: `/home/teamactivity/maintenance/owner-deletion-candidate`.
+
+Post-deploy API smoke проверил все активные membership: Kalisto 7, Mephisto 15.
+Только 8989453853 получил delete_tickets=true; остальные 6/14 получили 403 при
+прямом DELETE. Владелец с заведомо отсутствующим ID получил 404 от реальной
+SQL-функции. Использованы memory-only sessions, тикеты и рабочие сессии не менялись.
+
 ## Mephisto: понятные причины отказа — production, 29 ноября
 
 Code `4bae209`, image `dest-bot-miniapp:20261129-mephisto-errors-4bae209`.
