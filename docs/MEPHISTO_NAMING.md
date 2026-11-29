@@ -35,7 +35,7 @@ outbox и расходования публичного номера.
 107 root Python, 158 Mini App/API, 36 PostgreSQL integration и 20 Node checks
 пройдены. Migration 0021 проверена на реальном restore production dump: данные
 27 прежних таблиц ticketing сохранены, включая approved admission и роли.
-Локальный Chrome: 17 проверок на каждой фактической ширине 320/360/390 CSS px;
+Локальный Chrome: 18 проверок на каждой фактической ширине 320/360/390 CSS px;
 обе строки помещаются, custom input включается, отказ сохраняет форму и диалог.
 
 Production-выпуск ограничен `mephisto-web` и `mephisto-worker`. Общий `IMAGE_TAG`
@@ -44,6 +44,9 @@ Production-выпуск ограничен `mephisto-web` и `mephisto-worker`. 
 создаются dump/runtime backup. Migration 0021 добавочная и совместима с прежними
 ботами. Для отката убрать override либо вернуть его прежнее значение, запустить
 только два сервиса; колонку preferences и данные не удалять.
+
+При следующем общем обновлении двух профилей нужно обновить либо убрать
+`MEPHISTO_IMAGE_TAG`: установленный override приоритетнее общего `IMAGE_TAG`.
 
 Фактический deployed release, health, контрольные суммы публичных assets и
 сравнение остальных container IDs фиксируются после выкладки в `docs/STATUS.md`.

@@ -1,5 +1,33 @@
 # Проверенное состояние — 29 ноября 2026
 
+## Mephisto: полный нейминг и отказ до создания — production, 29 ноября
+
+Code `be464db`, image `dest-bot-miniapp:20261129-mephisto-naming-be464db`.
+В формах Destination/черновика — FB / ASO / своё и Slots / Crash / своё;
+custom input включается выбором, каждую группу проверили одной строкой при
+320/360/390 CSS px. Backend собирает полный нейминг из компонентов OR,
+подставляет Advertiser вместо отсутствующего продукта. Ручной выбор приоритетен,
+затем текст оффера, затем FB/Slots. При ошибке подготовки тикет/событие/outbox не
+создаются; форма/черновик остаются доступны для исправления и повторной отправки.
+
+107 root, 158 Mini App/API, 36 PostgreSQL и 20 Node tests пройдены; Chrome —
+18 проверок на каждой из трёх ширин. Migration 0021 проверена на реальном restore:
+27 прежних ticketing таблиц сохранены. Исходный оффер #210 отдельно обработан OR:
+4 результата, все URL прошли tracking validation, все нейминги полные. #210 не менялся.
+На выпущенном коде подтверждены API 503 при техническом отказе, 422 с отсутствующим
+GEO и 403 для buyer Destination; тестовые сессии/резервации только в памяти, записей
+в production БД и уведомлений не было.
+
+Заменены только mephisto-web/mephisto-worker: healthy, restarts=0; остальные 13
+контейнеров сохранили IDs/restarts. HTTPS assets побайтно совпадают с release,
+Cache-Control=no-store. Profile env, approval gate (8/15) и роли (2 BDM/8 buyer)
+сохранены. Global IMAGE_TAG/source остаются на Kalisto `d333a26`; Mephisto использует
+MEPHISTO_IMAGE_TAG и `/home/teamactivity/dest-bot-miniapp/source-mephisto`.
+Source: `/home/teamactivity/integration-task-manager/releases/20261129Tmephisto-naming-be464db`.
+Backup/build/verification: `/home/teamactivity/maintenance/mephisto-naming-be464db`;
+restore/tests: `/home/teamactivity/maintenance/mephisto-naming-candidate-b2f665f`.
+Карта файлов и rollback: [MEPHISTO_NAMING](MEPHISTO_NAMING.md).
+
 ## Возврат к позиции списка — production, 29 ноября
 
 Code `d333a26` сохраняет прокрутку списка в момент открытия тикета и восстанавливает
