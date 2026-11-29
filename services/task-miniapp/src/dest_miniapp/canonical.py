@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import Any
+from dataclasses import asdict
+from psycopg.types.json import Jsonb
 
 from .dto import (
     ActorPublic,
@@ -84,10 +86,11 @@ class CanonicalDestinationFormatterAdapter(DestinationFormatterPort):
                 server_namings=(
                     (request.details.naming,) if request.details else None
                 ),
+                **({"naming_preferences": asdict(request.mephisto_naming)} if request.mephisto_naming is not None else {}),
             )
         except Exception as exc:
             if exc.__class__.__name__.endswith(("FormatterError", "ConfigurationError")):
-                raise DestinationFormattingError(str(exc)) from exc
+                raise DestinationFormattingError(str(exc), code=getattr(exc, "code", "formatter_error"), fields=getattr(exc, "fields", ())) from exc
             raise
         return DestinationFormatResult(
             formatted_ticket=result.text,
@@ -714,7 +717,7 @@ class PostgresMiniAppGateway:
                             cap_unlimited=%s,cap_mode=%s,naming=%s,
                             offer_name=%s,platform=%s,approach=%s,geo=%s,rate=%s,currency=%s,
                             landing_url=%s,clickid_subid=%s,additional=%s,
-                            important_comment=%s,
+                            important_comment=%s,mephisto_naming=%s,
                             updated_at=now()
                         FROM ticketing.telegram_users u
                         WHERE d.author_user_id=u.user_id AND d.profile_key=%s
@@ -743,6 +746,7 @@ class PostgresMiniAppGateway:
                             details.clickid_subid if details else "",
                             details.additional if details else "",
                             important_comment,
+                            Jsonb(payload.mephisto_naming.model_dump() if payload.type == "destination" and payload.mephisto_naming is not None else {}),
                             profile_key,
                             draft_id,
                             actor.telegram_user_id,
@@ -856,11 +860,11 @@ def _advertiser_refresh_status(row: Any | None) -> dict[str, str]:
 
 
 _DRAFT_SQL = """
-SELECT d.draft_id,d.source_body,d.client_comment,d.edited_body,
+SELECT d.draft_id,d.profile_key,d.source_body,d.client_comment,d.edited_body,
        d.advertiser_kind,d.advertiser_key,d.advertiser_name,d.cap,
        d.cap_unlimited,d.cap_mode,d.ticket_type,d.naming,d.offer_name,d.platform,
        d.approach,d.geo,d.rate,d.currency,
-       d.landing_url,d.clickid_subid,d.additional,d.important_comment,
+       d.landing_url,d.clickid_subid,d.additional,d.important_comment,d.mephisto_naming,
        d.forward_origin_name,d.created_at,d.updated_at
 FROM ticketing.ticket_drafts d
 JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
@@ -949,5 +953,6 @@ def _draft_detail(row: dict[str, Any]) -> TicketDraftDetail:
         forward_origin_name=row["forward_origin_name"],
         ticket_type=row["ticket_type"],
         important_comment=row["important_comment"] or "",
+        mephisto_naming=(row.get("mephisto_naming") or None) if row["profile_key"] == "mephisto" else None,
         details=details,
     )

@@ -111,6 +111,23 @@
                 <input id="destination-clickid" type="hidden">
                 <input id="destination-additional" type="hidden">
               </div>
+              <div class="hidden form-stack compact mephisto-naming-fields" id="mephisto-naming-fields">
+                <fieldset class="mephisto-choice-fieldset"><legend class="field-label">Источник</legend>
+                  <div class="mephisto-choice-row">
+                    <label><input type="radio" name="mephisto-source-choice" value="FB" checked disabled><span>FB</span></label>
+                    <label><input type="radio" name="mephisto-source-choice" value="ASO" disabled><span>ASO</span></label>
+                    <div class="mephisto-choice-custom"><input type="radio" name="mephisto-source-choice" value="custom" aria-label="Свой источник" disabled><input id="mephisto-source-custom" maxlength="64" placeholder="Своё" aria-label="Свой источник" disabled></div>
+                  </div>
+                </fieldset>
+                <fieldset class="mephisto-choice-fieldset"><legend class="field-label">Подход</legend>
+                  <div class="mephisto-choice-row">
+                    <label><input type="radio" name="mephisto-approach-choice" value="Slots" checked disabled><span>Slots</span></label>
+                    <label><input type="radio" name="mephisto-approach-choice" value="Crash" disabled><span>Crash</span></label>
+                    <div class="mephisto-choice-custom"><input type="radio" name="mephisto-approach-choice" value="custom" aria-label="Свой подход" disabled><input id="mephisto-approach-custom" maxlength="128" placeholder="Своё" aria-label="Свой подход" disabled></div>
+                  </div>
+                </fieldset>
+                <small class="mephisto-choice-hint">Если в оффере не указано — FB / Slots. Ручной выбор имеет приоритет.</small>
+              </div>
               <div class="form-stack compact" id="cap-fields">
                 <label class="field-label" for="cap-input">CAP</label>
                 <input id="cap-input" type="number" min="1" max="1000000" inputmode="numeric" placeholder="600">
@@ -134,6 +151,7 @@
               <label class="field-label" for="ticket-body">Опишите задачу</label>
               <textarea id="ticket-body" maxlength="16384" rows="7" placeholder="Что нужно сделать?" required></textarea>
             </div>
+            <p class="form-submit-error hidden" id="create-submit-error" role="alert"></p>
             <button class="primary-button" type="submit">Создать тикет</button>
           </form>
         </div>
@@ -292,6 +310,23 @@
           <input id="draft-clickid" type="hidden">
           <input id="draft-additional" type="hidden">
         </div>
+        <div class="hidden form-stack compact mephisto-naming-fields" id="draft-mephisto-naming-fields">
+          <fieldset class="mephisto-choice-fieldset"><legend class="field-label">Источник</legend>
+            <div class="mephisto-choice-row">
+              <label><input type="radio" name="draft-mephisto-source-choice" value="FB" checked disabled><span>FB</span></label>
+              <label><input type="radio" name="draft-mephisto-source-choice" value="ASO" disabled><span>ASO</span></label>
+              <div class="mephisto-choice-custom"><input type="radio" name="draft-mephisto-source-choice" value="custom" aria-label="Свой источник" disabled><input id="draft-mephisto-source-custom" maxlength="64" placeholder="Своё" aria-label="Свой источник" disabled></div>
+            </div>
+          </fieldset>
+          <fieldset class="mephisto-choice-fieldset"><legend class="field-label">Подход</legend>
+            <div class="mephisto-choice-row">
+              <label><input type="radio" name="draft-mephisto-approach-choice" value="Slots" checked disabled><span>Slots</span></label>
+              <label><input type="radio" name="draft-mephisto-approach-choice" value="Crash" disabled><span>Crash</span></label>
+              <div class="mephisto-choice-custom"><input type="radio" name="draft-mephisto-approach-choice" value="custom" aria-label="Свой подход" disabled><input id="draft-mephisto-approach-custom" maxlength="128" placeholder="Своё" aria-label="Свой подход" disabled></div>
+            </div>
+          </fieldset>
+          <small class="mephisto-choice-hint">Если в оффере не указано — FB / Slots. Ручной выбор имеет приоритет.</small>
+        </div>
         <div class="form-stack compact" id="draft-cap-fields">
           <label class="field-label" for="draft-cap">CAP</label>
           <input id="draft-cap" type="number" min="1" max="1000000" inputmode="numeric" placeholder="600">
@@ -311,6 +346,7 @@
           <textarea id="draft-important-comment" maxlength="2000" rows="4" placeholder="Сделать тест реги"></textarea>
         </div>
       </div>
+      <p class="form-submit-error hidden" id="draft-submit-error" role="alert"></p>
       <div class="draft-actions">
         <button class="primary-button" type="button" id="draft-submit">Передать в работу</button>
         <button class="secondary-button" type="button" id="draft-save">Сохранить</button>

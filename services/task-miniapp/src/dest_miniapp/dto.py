@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
 from .models import Role
 
@@ -230,6 +230,25 @@ class GeneralTicketCreate(StrictInput):
     body: str = Field(min_length=1, max_length=16_384)
 
 
+class MephistoNamingInput(StrictInput):
+    source: str = Field(default="FB", min_length=1, max_length=64)
+    approach: str = Field(default="Slots", min_length=1, max_length=128)
+    source_override: StrictBool = False
+    approach_override: StrictBool = False
+
+    @field_validator("source", "approach")
+    @classmethod
+    def single_component(cls, value: str) -> str:
+        if any(char in value for char in "|\r\n"):
+            raise ValueError("use a single naming component")
+        return value
+
+
+class MephistoNamingDraftInput(MephistoNamingInput):
+    source: str = Field(default="FB", max_length=64)
+    approach: str = Field(default="Slots", max_length=128)
+
+
 class DestinationTicketCreate(StrictInput):
     type: Literal["destination"]
     advertiser: AdvertiserInput
@@ -238,6 +257,7 @@ class DestinationTicketCreate(StrictInput):
     body: str = Field(default="", max_length=16_384)
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDetails | None = None
+    mephisto_naming: MephistoNamingInput | None = None
 
 
 class TicketDraftSummary(StrictOutput):
@@ -260,6 +280,7 @@ class TicketDraftDetail(TicketDraftSummary):
     ticket_type: Literal["general", "destination"] | None = None
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDraftDetails | None = None
+    mephisto_naming: MephistoNamingDraftInput | None = None
 
 
 class DraftSaveInput(StrictInput):
@@ -271,6 +292,7 @@ class DraftSaveInput(StrictInput):
     client_comment: str = Field(default="", max_length=16_384)
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDraftDetails | None = None
+    mephisto_naming: MephistoNamingDraftInput | None = None
 
 
 class GeneralDraftSubmitInput(StrictInput):
@@ -288,6 +310,7 @@ class DestinationDraftSubmitInput(StrictInput):
     client_comment: str = Field(default="", max_length=16_384)
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDetails | None = None
+    mephisto_naming: MephistoNamingInput | None = None
 
 
 DraftSubmitInput = Annotated[

@@ -37,9 +37,10 @@ _PLACEHOLDER_REPLACEMENTS = (
 
 
 class DestinationContractError(ValueError):
-    def __init__(self, message: str, *, code: str) -> None:
+    def __init__(self, message: str, *, code: str, fields: tuple[str, ...] = ()) -> None:
         super().__init__(message)
         self.code = code
+        self.fields = fields
 
 
 @dataclass(frozen=True, slots=True)

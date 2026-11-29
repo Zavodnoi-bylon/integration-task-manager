@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from app.services.mephisto_naming import parse_mephisto_results
 
 from app.domain import CapValue, ExternalIdentifierPolicy, is_valid_cap
 from app.services.destination_contract import (
@@ -25,9 +26,10 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 class DestinationFormatterError(RuntimeError):
     """The formatter could not produce a safe, complete Destination result."""
 
-    def __init__(self, message: str, *, code: str = "formatter_error") -> None:
+    def __init__(self, message: str, *, code: str = "formatter_error", fields: tuple[str, ...] = ()) -> None:
         super().__init__(message)
         self.code = code
+        self.fields = fields
 
 
 class DestinationConfigurationError(DestinationFormatterError):
@@ -158,6 +160,7 @@ class DestinationService:
         external_id_policy: tuple[ExternalIdentifierPolicy, ...] = (),
         expected_source_urls: tuple[str, ...] | None = None,
         server_namings: tuple[str, ...] | None = None,
+        naming_preferences: dict[str, object] | None = None,
     ) -> DestinationFormatResult:
         advertiser = advertiser.strip()
         source_body = source_body.strip()
@@ -202,13 +205,17 @@ class DestinationService:
             "advertiser_url_parameters": url_parameters.strip(),
             "external_id_policy": [asdict(policy) for policy in external_id_policy],
             "response_mode": (
-                "destination_urls_only"
+                "mephisto_components_and_destination" if naming_preferences is not None else "destination_urls_only"
                 if server_namings is not None
                 else "legacy_naming_and_destination"
             ),
         }
         if server_namings is None:
             advertiser_context["offer_cap"] = offer_cap
+        if naming_preferences is not None:
+            if server_namings is not None:
+                raise ValueError("Naming modes cannot be combined")
+            advertiser_context["naming_preferences"] = naming_preferences
         messages = [
             {"role": "system", "content": self._instructions},
             {
@@ -271,7 +278,12 @@ class DestinationService:
             raise DestinationFormatterError("OpenRouter returned no text content")
 
         try:
-            results = parse_model_results(content, server_namings=server_namings)
+            results = (
+                parse_mephisto_results(content, advertiser=advertiser, cap=cap,
+                                       cap_mode=cap_mode, preferences=naming_preferences)
+                if naming_preferences is not None
+                else parse_model_results(content, server_namings=server_namings)
+            )
             source_urls = (
                 expected_source_urls
                 if expected_source_urls is not None
@@ -284,7 +296,7 @@ class DestinationService:
                 )
             explicit_namings = (
                 ()
-                if server_namings is not None
+                if server_namings is not None or naming_preferences is not None
                 else tuple(
                     match.group("naming")
                     for match in _EXPLICIT_NAMING_RE.finditer(source_body)
@@ -336,7 +348,7 @@ class DestinationService:
                 ))
             results = tuple(validated_results)
         except DestinationContractError as exc:
-            raise DestinationFormatterError(str(exc), code=exc.code) from exc
+            raise DestinationFormatterError(str(exc), code=exc.code, fields=exc.fields) from exc
 
         usage = payload.get("usage")
         if not isinstance(usage, dict):

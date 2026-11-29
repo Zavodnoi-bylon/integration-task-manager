@@ -21,6 +21,7 @@
     draftAdvertiserLoading: false,
     importantComments: [],
     namingManual: { create: false, draft: false },
+    mephistoNamingManual: { create: { source: false, approach: false }, draft: { source: false, approach: false } },
     summaryPeriod: "week",
     summaryData: null,
     summaryRows: null,
@@ -195,6 +196,19 @@
     $("#draft-important-comment-history").addEventListener("change", (event) => useImportantComment(event, "#draft-important-comment"));
     $("#draft-form").addEventListener("input", clearFieldError);
     $("#draft-form").addEventListener("change", clearFieldError);
+    for (const context of ["create", "draft"]) {
+      const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
+      for (const field of ["source", "approach"]) {
+        $$(`input[name='${prefix}-${field}-choice']`).forEach((radio) => radio.addEventListener("change", () => {
+          state.mephistoNamingManual[context][field] = true;
+          syncMephistoNaming(context);
+          if (radio.value === "custom") $(`#${prefix}-${field}-custom`).focus();
+        }));
+        $(`#${prefix}-${field}-custom`).addEventListener("input", () => state.mephistoNamingManual[context][field] = true);
+      }
+      const form = $(context === "draft" ? "#draft-form" : "#create-form");
+      for (const name of ["input", "change"]) form.addEventListener(name, () => showSubmitError(context, ""));
+    }
   }
 
   function renderIdentity() {
@@ -664,6 +678,7 @@
     event.preventDefault();
     if (event.submitter?.disabled) return;
     clearFormErrors($("#create-form"));
+    showSubmitError("create", "");
     const type = $("input[name='ticket-type']:checked").value;
     const body = $("#ticket-body").value.trim();
     let payload = { type, body };
@@ -688,6 +703,9 @@
         payload.body = "";
         payload.details = kalistoDetails("destination-");
         missing.push(...missingKalistoFields("destination-", payload.details));
+      } else {
+        payload.mephisto_naming = mephistoNamingPayload("create");
+        missing.push(...missingMephistoNaming("create"));
       }
       if (missing.length) return showRequiredFields(missing);
     }
@@ -697,16 +715,70 @@
       const result = await api("/api/tickets", { method: "POST", body: payload });
       event.target.reset();
       state.namingManual.create = false;
+      state.mephistoNamingManual.create = { source: false, approach: false };
       syncCapInput("#cap-input", "cap-mode");
       toggleCreateType();
       toast(`Тикет #${publicTicketNumber(result)} создан`);
       await openTicket(result.ticket_id);
-    } catch (error) { toast(error.message); }
+    } catch (error) { showSubmitError("create", error.message); toast(error.message); }
     finally { button.disabled = false; }
   }
 
   function isKalisto() {
     return state.me?.profile?.key === "kalisto";
+  }
+
+  function syncMephistoNaming(context) {
+    const draft = context === "draft";
+    const prefix = draft ? "draft-mephisto" : "mephisto";
+    const typeName = draft ? "draft-ticket-type" : "ticket-type";
+    const enabled = state.me?.profile?.key === "mephisto" && $(`input[name='${typeName}']:checked`)?.value === "destination";
+    $(`#${prefix}-naming-fields`).classList.toggle("hidden", !enabled);
+    for (const field of ["source", "approach"]) {
+      const radios = $$(`input[name='${prefix}-${field}-choice']`);
+      radios.forEach((radio) => radio.disabled = !enabled);
+      const custom = radios.some((radio) => radio.checked && radio.value === "custom");
+      const input = $(`#${prefix}-${field}-custom`);
+      input.disabled = !enabled || !custom;
+      input.required = enabled && custom;
+    }
+  }
+
+  function restoreMephistoNaming(context, values = null) {
+    const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
+    for (const [field, known] of [["source", ["FB", "ASO"]], ["approach", ["Slots", "Crash"]]]) {
+      const value = values?.[field] ?? known[0];
+      const mode = known.includes(value) ? value : "custom";
+      $$(`input[name='${prefix}-${field}-choice']`).forEach((radio) => radio.checked = radio.value === mode);
+      $(`#${prefix}-${field}-custom`).value = mode === "custom" ? value : "";
+      state.mephistoNamingManual[context][field] = values?.[`${field}_override`] === true;
+    }
+    syncMephistoNaming(context);
+  }
+
+  function mephistoNamingPayload(context) {
+    const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
+    const result = {};
+    for (const [field, fallback] of [["source", "FB"], ["approach", "Slots"]]) {
+      const mode = $(`input[name='${prefix}-${field}-choice']:checked`)?.value || fallback;
+      result[field] = mode === "custom" ? $(`#${prefix}-${field}-custom`).value.trim() : mode;
+      result[`${field}_override`] = state.mephistoNamingManual[context][field];
+    }
+    return result;
+  }
+
+  function missingMephistoNaming(context) {
+    const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
+    const values = mephistoNamingPayload(context);
+    return [["source", "свой источник"], ["approach", "свой подход"]]
+      .filter(([field]) => !values[field])
+      .map(([field, label]) => requiredField($(`#${prefix}-${field}-custom`), label));
+  }
+
+  function showSubmitError(context, message) {
+    const node = $(context === "draft" ? "#draft-submit-error" : "#create-submit-error");
+    node.textContent = message || "";
+    node.classList.toggle("hidden", !message);
   }
 
   function buildKalistoNaming(context) {
@@ -847,6 +919,8 @@
         details.naming && details.naming !== buildKalistoNaming("draft")
       );
       syncAutoNaming("draft");
+      restoreMephistoNaming("draft", draft.mephisto_naming);
+      showSubmitError("draft", "");
       toggleDraftType();
       $("#draft-dialog").showModal();
     } catch (error) { toast(error.message); }
@@ -856,6 +930,7 @@
     $("#draft-dialog").close();
     state.currentDraft = null;
     state.namingManual.draft = false;
+    state.mephistoNamingManual.draft = { source: false, approach: false };
   }
 
   function missingDraftSubmitFields() {
@@ -864,6 +939,7 @@
     if (!$("#draft-body").value.trim()) missing.push(requiredField($("#draft-body"), "текст заявки"));
     if (!type) missing.push(requiredField($(".draft-type-switch"), "тип задачи"));
     if (type !== "destination") return missing;
+    if (!isKalisto()) missing.push(...missingMephistoNaming("draft"));
     const advertiser = $("#draft-advertiser-select").value;
     if (!advertiser) missing.push(requiredField($("#draft-advertiser-select"), "рекламодатель"));
     if (advertiser === "__new__" && !$("#draft-new-advertiser").value.trim()) {
@@ -928,6 +1004,8 @@
       if (requireComplete && (!payload.details.naming || !payload.details.offer_name || !payload.details.platform || !payload.details.approach || !payload.details.geo || !payload.details.rate || !payload.details.currency || !payload.details.landing_url)) {
         throw friendlyError(422, "Заполните обязательные поля");
       }
+    } else {
+      payload.mephisto_naming = mephistoNamingPayload("draft");
     }
     return payload;
   }
@@ -970,6 +1048,7 @@
   async function submitCurrentDraft() {
     if (!state.currentDraft) return;
     clearFormErrors($("#draft-form"));
+    showSubmitError("draft", "");
     const missing = missingDraftSubmitFields();
     if (missing.length) return showRequiredFields(missing);
     const button = $("#draft-submit");
@@ -979,7 +1058,7 @@
       closeDraft();
       toast(`Тикет #${publicTicketNumber(result)} создан`);
       await openTicket(result.ticket_id);
-    } catch (error) { toast(error.message); }
+    } catch (error) { showSubmitError("draft", error.message); toast(error.message); }
     finally { button.disabled = false; }
   }
 
@@ -1175,6 +1254,7 @@
   }
 
   function toggleCreateType() {
+    syncMephistoNaming("create");
     const destination = $("input[name='ticket-type']:checked").value === "destination";
     $("#destination-fields").classList.toggle("hidden", !destination);
     const structured = destination && isKalisto();
@@ -1197,6 +1277,7 @@
   }
 
   function toggleDraftType() {
+    syncMephistoNaming("draft");
     const type = $("input[name='draft-ticket-type']:checked")?.value || null;
     const destination = type === "destination";
     $("#draft-destination-fields").classList.toggle("hidden", !destination);

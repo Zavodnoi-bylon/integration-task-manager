@@ -71,6 +71,8 @@ from .use_cases import (
     CreateTicketCommand,
     DraftSubmission,
     DestinationRequestDetails,
+    DestinationFormattingError,
+    MephistoNamingOptions,
     IdempotencyConflict,
     NewAdvertiser,
     TicketMutationService,
@@ -169,6 +171,12 @@ def create_app(
     @app.exception_handler(AccessDenied)
     async def access_denied_handler(_request: Request, _exc: AccessDenied):
         return _error_response(403, "operation forbidden")
+
+    @app.exception_handler(DestinationFormattingError)
+    async def destination_failed_handler(_request: Request, exc: DestinationFormattingError):
+        if exc.fields:
+            return _error_response(422, "Не удалось определить: " + ", ".join(exc.fields) + ". Укажите эти данные в оффере. Тикет не создан.")
+        return _error_response(503, "Не удалось безопасно обработать оффер или ссылку. Тикет не создан. Введённые данные сохранены; проверьте их или повторите запрос позже.")
 
     @app.exception_handler(InsufficientPrivilege)
     async def registration_denied_handler(_request: Request, exc: InsufficientPrivilege):
@@ -475,6 +483,7 @@ def create_app(
         )
         save_payload = DraftSaveInput(
             type=payload.type,
+            mephisto_naming=(payload.mephisto_naming.model_dump() if isinstance(payload, DestinationDraftSubmitInput) and payload.mephisto_naming is not None else None),
             advertiser=(
                 payload.advertiser
                 if isinstance(payload, DestinationDraftSubmitInput)
@@ -517,7 +526,18 @@ def create_app(
             )
             cap = payload.cap
             cap_mode = payload.cap_mode
-        result = await mutations.create_ticket(
+        async def create_or_preserve(command: CreateTicketCommand):
+            try:
+                return await mutations.create_ticket(command)
+            except DestinationFormattingError:
+                try:
+                    await gateway.save_draft(profile_key=settings.profile_key, actor=auth.actor,
+                                             draft_id=draft_id, payload=save_payload)
+                except ResourceNotFound:
+                    pass  # A different successful submission must not be overwritten.
+                raise
+
+        result = await create_or_preserve(
             CreateTicketCommand(
                 profile_key=settings.profile_key,
                 actor=auth.actor,
@@ -543,6 +563,7 @@ def create_app(
                 source_draft=DraftSubmission(
                     draft_id, save_payload.body, save_payload.client_comment,
                 ),
+                mephisto_naming=_command_naming(payload.mephisto_naming) if isinstance(payload, DestinationDraftSubmitInput) else None,
             )
         )
         return _validate_output(
@@ -585,6 +606,7 @@ def create_app(
                 idempotency_key=idempotency_key,
                 ticket_type=payload.type,
                 body=payload.body,
+                mephisto_naming=_command_naming(payload.mephisto_naming) if isinstance(payload, DestinationTicketCreate) else None,
                 advertiser=advertiser,
                 cap=cap,
                 cap_mode=cap_mode,
@@ -892,6 +914,8 @@ def _require_positive_ticket_id(ticket_id: int) -> None:
 
 
 def _validate_draft_shape(profile_key: str, payload: DraftSaveInput) -> None:
+    if payload.mephisto_naming is not None and (profile_key != "mephisto" or payload.type != "destination"):
+        raise HTTPException(status_code=422, detail="Mephisto naming requires a Mephisto Destination")
     if payload.type is None:
         if (
             payload.advertiser is not None
@@ -931,6 +955,8 @@ def _validate_destination_submission(profile_key: str, payload: object) -> None:
     if not isinstance(payload, (DestinationTicketCreate, DestinationDraftSubmitInput)):
         return
     _validate_cap_pair(payload.cap, payload.cap_mode)
+    if profile_key != "mephisto" and payload.mephisto_naming is not None:
+        raise HTTPException(status_code=422, detail="Mephisto naming requires a Mephisto Destination")
     if profile_key == "kalisto":
         if payload.details is None:
             raise HTTPException(
@@ -964,6 +990,10 @@ def _validate_cap_pair(cap: object, cap_mode: object) -> None:
         status_code=422,
         detail="cap value does not match cap mode",
     )
+
+
+def _command_naming(value: object) -> MephistoNamingOptions | None:
+    return MephistoNamingOptions(**value.model_dump()) if value is not None else None
 
 
 def _command_details(details: object) -> DestinationRequestDetails | None:

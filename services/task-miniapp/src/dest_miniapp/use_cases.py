@@ -30,7 +30,10 @@ class IdempotencyConflict(RuntimeError):
 
 
 class DestinationFormattingError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, code: str = "formatter_error", fields: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.code = code
+        self.fields = fields
 
 
 CapValue: TypeAlias = int | Literal["uncap"]
@@ -61,6 +64,14 @@ class DestinationRequestDetails:
     landing_url: str
     clickid_subid: str = ""
     additional: str = ""
+
+
+@dataclass(frozen=True)
+class MephistoNamingOptions:
+    source: str = "FB"
+    approach: str = "Slots"
+    source_override: bool = False
+    approach_override: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +108,7 @@ class CreateTicketCommand:
     details: DestinationRequestDetails | None = None
     important_comment: str | None = None
     source_draft: DraftSubmission | None = None
+    mephisto_naming: MephistoNamingOptions | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +186,7 @@ class DestinationFormatRequest:
     source_body: str
     details: DestinationRequestDetails | None = None
     external_id_policy: tuple[ExternalIdentifierPolicySpec, ...] = ()
+    mephisto_naming: MephistoNamingOptions | None = None
 
 
 @dataclass(frozen=True)
@@ -247,7 +260,8 @@ class IdempotencyReservationPort(Protocol):
     """
 
     async def acquire(
-        self, *, scope: IdempotencyScope, payload_hash: str
+        self, *, scope: IdempotencyScope, payload_hash: str,
+        allow_failed_payload_change: bool = False,
     ) -> IdempotencyLease | IdempotencyReplay: ...
 
     async def fail(self, *, scope: IdempotencyScope, lease_token: str) -> None: ...
@@ -326,8 +340,11 @@ class TicketWorkflow:
             raise ActionForbidden("buyers can create only general tickets")
         idempotency = _idempotency_scope(command, "create_ticket")
         payload_hash = _payload_hash(command)
+        reservation_options = (
+            {"allow_failed_payload_change": True} if command.source_draft is not None else {}
+        )
         reservation = await self._idempotency_reservations.acquire(
-            scope=idempotency, payload_hash=payload_hash
+            scope=idempotency, payload_hash=payload_hash, **reservation_options
         )
         if isinstance(reservation, IdempotencyReplay):
             return replace(reservation.result, replayed=True)
@@ -393,6 +410,8 @@ class TicketWorkflow:
             )
         assert command.cap_mode is not None
         if command.profile_key == "kalisto":
+            if command.mephisto_naming is not None:
+                raise ValueError("Mephisto naming options are not available in Kalisto")
             if command.details is None:
                 raise ValueError("Kalisto requires structured destination details")
             if any(
@@ -438,6 +457,7 @@ class TicketWorkflow:
             source_body=source_body,
             details=command.details,
             external_id_policy=advertiser.external_id_policy,
+            mephisto_naming=(command.mephisto_naming or MephistoNamingOptions()) if command.profile_key == "mephisto" else None,
         )
         fallback_diagnostic = None
         passthrough = command.profile_key == "kalisto" and is_new_advertiser
@@ -447,6 +467,8 @@ class TicketWorkflow:
         else:
             try:
                 formatted = await self._destination_formatter.format(request)
+                if command.profile_key == "mephisto" and formatted.used_fallback:
+                    raise DestinationFormattingError("Destination could not be validated")
                 if not formatted.results:
                     raise DestinationFormattingError(
                         "formatter returned no validated results"
@@ -459,6 +481,8 @@ class TicketWorkflow:
                         "formatter changed the immutable naming"
                     )
             except DestinationFormattingError as exc:
+                if command.profile_key == "mephisto":
+                    raise
                 formatted = self._destination_formatter.fallback(request)
                 fallback_diagnostic = (
                     str(exc).strip() or "destination validation failed"
@@ -529,6 +553,7 @@ class TicketWorkflow:
                 or command.cap is not None
                 or command.details is not None
                 or command.important_comment
+                or command.mephisto_naming is not None
             ):
                 raise ValueError("general ticket cannot contain destination fields")
             return PreparedTicketAggregate(
@@ -548,6 +573,8 @@ def _payload_hash(command: object) -> str:
     # Draft identity is already bound to its server-generated idempotency UUID;
     # submitted text/fields are in the normal command. Preserve pre-upgrade hashes.
     raw.pop("source_draft", None)
+    if raw.get("mephisto_naming") is None:
+        raw.pop("mephisto_naming", None)
     actor = raw.pop("actor", None)
     if actor is not None:
         raw["actor_telegram_user_id"] = actor["telegram_user_id"]

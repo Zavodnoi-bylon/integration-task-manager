@@ -148,6 +148,16 @@ input:disabled { color: var(--muted); background: #191a1d; }
 .type-switch span { display: block; padding: 11px 8px; border-radius: 11px; color: var(--muted); text-align: center; font-weight: 700; }
 .type-switch input:checked + span { color: #fff; background: var(--surface-2); }
 .cap-mode-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mephisto-choice-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mephisto-choice-fieldset legend { margin-bottom: 7px; }
+.mephisto-choice-row { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: stretch; gap: 6px; min-width: 0; }
+.mephisto-choice-row > label { display: flex; align-items: center; gap: 5px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.mephisto-choice-row input[type="radio"] { position: static; width: 14px; height: 14px; min-width: 14px; padding: 0; margin: 0; accent-color: var(--accent); opacity: 1; pointer-events: auto; }
+.mephisto-choice-custom { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.mephisto-choice-custom input:not([type="radio"]) { width: 100%; min-width: 0; height: 36px; padding: 6px; border-radius: 10px; font-size: 13px; }
+.mephisto-choice-custom input:disabled { opacity: .45; cursor: not-allowed; }
+.mephisto-choice-hint { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.form-submit-error { margin: 0; padding: 12px; border: 1px solid rgba(255,142,142,.4); border-radius: 12px; color: var(--danger); background: rgba(255,142,142,.06); font-size: 13px; }
 .cap-mode-fieldset legend { margin-bottom: 7px; }
 .cap-mode-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cap-mode-switch span { padding-right: 4px; padding-left: 4px; font-size: 12px; }

@@ -161,7 +161,8 @@ class PostgresIdempotencyReservations(IdempotencyReservationPort):
         self._poll_seconds = poll_seconds
 
     async def acquire(
-        self, *, scope: IdempotencyScope, payload_hash: str
+        self, *, scope: IdempotencyScope, payload_hash: str,
+        allow_failed_payload_change: bool = False,
     ) -> IdempotencyLease | IdempotencyReplay:
         while True:
             now = datetime.now(UTC)
@@ -201,7 +202,9 @@ class PostgresIdempotencyReservations(IdempotencyReservationPort):
                             ),
                         )
                         return IdempotencyLease(str(lease_token))
-                    if row["payload_hash"] != payload_hash:
+                    if row["payload_hash"] != payload_hash and not (
+                        allow_failed_payload_change and row["state"] == "failed"
+                    ):
                         raise IdempotencyConflict("idempotency payload mismatch")
                     if row["state"] == "completed":
                         return IdempotencyReplay(_mutation_result(row["response"]))
@@ -209,11 +212,11 @@ class PostgresIdempotencyReservations(IdempotencyReservationPort):
                         await connection.execute(
                             """
                             UPDATE ticketing.miniapp_idempotency
-                            SET state='processing',lease_token=%s,lease_expires_at=%s,
+                            SET state='processing',lease_token=%s,lease_expires_at=%s,payload_hash=%s,
                                 last_error_code=NULL,updated_at=now()
                             WHERE namespace=%s
                             """,
-                            (lease_token, lease_expires_at, scope.namespace),
+                            (lease_token, lease_expires_at, payload_hash, scope.namespace),
                         )
                         return IdempotencyLease(str(lease_token))
             await asyncio.sleep(self._poll_seconds)

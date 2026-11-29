@@ -301,6 +301,7 @@ class FakeGateway:
             ticket_type=payload.type,
             important_comment=payload.important_comment,
             details=(payload.details.model_dump() if payload.details else None),
+            mephisto_naming=(payload.mephisto_naming.model_dump() if payload.mephisto_naming else None),
         )
         self.drafts[draft_id] = draft
         return dict(draft)

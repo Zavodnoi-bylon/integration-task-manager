@@ -1,0 +1,80 @@
+import json
+import unittest
+from pathlib import Path
+
+import httpx
+
+from app.services.destination_contract import DestinationContractError
+from app.services.destination_service import DestinationFormatterError, DestinationService
+from app.services.mephisto_naming import parse_mephisto_results
+
+
+def extraction(**changes):
+    row = {"product": None, "source": None, "geo": "BR", "approach": None,
+           "rate_value": "16", "currency": "USD", "landing_name": None,
+           "destination_url": "https://example.test/?id=1&campaign=2", "warnings": []}
+    return {**row, **changes}
+
+
+def parse(row, preferences=None, **kwargs):
+    return parse_mephisto_results(json.dumps({"results": [row]}), advertiser="Trader",
+                                  cap=30, cap_mode="lifetime", preferences=preferences or {}, **kwargs)
+
+
+class MephistoNamingTests(unittest.TestCase):
+    def test_product_fallback_and_all_required_components(self):
+        result = parse(extraction())[0]
+        self.assertEqual(result.naming, "Trader | Trader | FB | BR | Slots | 16$ | cap 30 FTD lifetime")
+
+    def test_explicit_product_and_extracted_exceptions_beat_defaults(self):
+        result = parse(extraction(product="1win", source="ASO", approach="Crash"))[0]
+        self.assertEqual(result.naming, "Trader | 1win | ASO | BR | Crash | 16$ | cap 30 FTD lifetime")
+
+    def test_manual_choices_override_extraction(self):
+        result = parse(extraction(product="1win", source="FB", approach="Slots"),
+                       {"source": "ASO", "approach": "Custom approach", "source_override": True, "approach_override": True})[0]
+        self.assertIn(" | ASO | BR | Custom approach | ", result.naming)
+
+    def test_landing_is_optional_and_rate_does_not_lose_integer_zeroes(self):
+        result = parse(extraction(rate_value="100.00", currency="EUR", landing_name="reg"))[0]
+        self.assertTrue(result.naming.endswith(" | 100€ | cap 30 FTD lifetime | reg"))
+
+    def test_unknown_product_falls_back_and_missing_real_data_is_reported(self):
+        self.assertIn("Trader | Trader |", parse(extraction(product="Brand не указан"))[0].naming)
+        with self.assertRaises(DestinationContractError) as caught:
+            parse(extraction(geo=None, rate_value=None, currency=None))
+        self.assertEqual(caught.exception.fields, ("GEO", "ставка", "валюта"))
+
+    def test_unlimited_cap_has_no_fake_numeric_value(self):
+        result = parse_mephisto_results(json.dumps({"results": [extraction()]}), advertiser="Trader", cap="uncap", cap_mode="unlim", preferences={})[0]
+        self.assertTrue(result.naming.endswith(" | uncap"))
+
+    def test_unsafe_or_incomplete_components_never_become_a_naming(self):
+        for row in [extraction(source="FB | ASO"), extraction(approach="Slots\nCrash"),
+                    extraction(warnings=["ambiguous_advertiser_continuation"]),
+                    extraction(rate_value=True), extraction(rate_value="NaN"), extraction(rate_value="0")]:
+            with self.subTest(row=row), self.assertRaises(DestinationContractError):
+                parse(row)
+
+
+class MephistoServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_structured_mode_keeps_tracking_validation(self):
+        seen = []
+        def respond(request):
+            body = json.loads(request.content)
+            context = json.loads(body["messages"][1]["content"].split("SERVER_CONFIG_JSON:\n", 1)[1])
+            seen.append(context)
+            return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"results": [extraction(destination_url="https://example.test/?id=1")]})}}]})
+        service = DestinationService(api_key="synthetic", model="test", prompt_path=str(Path("content/destination/system_prompt.md").resolve()), transport=httpx.MockTransport(respond))
+        with self.assertRaises(DestinationFormatterError) as caught:
+            await service.format_offer(advertiser="Trader", source_body="https://example.test/?id=1&campaign=2", cap=30, cap_mode="lifetime", naming_preferences={"source": "FB", "approach": "Slots"})
+        self.assertEqual(caught.exception.code, "destination_query_changed")
+        self.assertEqual(seen[0]["response_mode"], "mephisto_components_and_destination")
+
+    async def test_missing_fields_survive_service_error_translation(self):
+        def respond(request):
+            return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"results": [extraction(geo=None)]})}}]})
+        service = DestinationService(api_key="synthetic", model="test", prompt_path=str(Path("content/destination/system_prompt.md").resolve()), transport=httpx.MockTransport(respond))
+        with self.assertRaises(DestinationFormatterError) as caught:
+            await service.format_offer(advertiser="Trader", source_body="https://example.test/?id=1&campaign=2", cap=30, cap_mode="lifetime", naming_preferences={})
+        self.assertEqual(caught.exception.fields, ("GEO",))

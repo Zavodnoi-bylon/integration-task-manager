@@ -60,6 +60,7 @@ services:
 
   mephisto-web:
     <<: *runtime
+    image: dest-bot-miniapp:${MEPHISTO_IMAGE_TAG:-${IMAGE_TAG:-local}}
     env_file:
       - ${CONFIG_DIR:-./deploy}/database.env
       - ${CONFIG_DIR:-./deploy}/mephisto.env
@@ -75,6 +76,7 @@ services:
 
   mephisto-worker:
     <<: *runtime
+    image: dest-bot-miniapp:${MEPHISTO_IMAGE_TAG:-${IMAGE_TAG:-local}}
     env_file:
       - ${CONFIG_DIR:-./deploy}/database.env
       - ${CONFIG_DIR:-./deploy}/mephisto.env

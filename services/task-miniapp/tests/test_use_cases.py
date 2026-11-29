@@ -161,7 +161,7 @@ class RecordingReservations:
         self._entries = {}
         self._sequence = 0
 
-    async def acquire(self, *, scope, payload_hash):
+    async def acquire(self, *, scope, payload_hash, allow_failed_payload_change=False):
         while True:
             async with self._lock:
                 entry = self._entries.get(scope.namespace)
@@ -442,15 +442,30 @@ class UseCaseTests(unittest.IsolatedAsyncioTestCase):
             "Advertiser: Resolved advertiser\nCap: unlim\n\nOriginal",
         )
 
-    async def test_destination_formatter_failure_uses_prepared_fallback(self) -> None:
+    async def test_mephisto_formatter_failure_does_not_create_a_ticket(self) -> None:
         uow = RecordingUnitOfWork(
             TicketSnapshot(7, "mephisto", "destination", "open", 10)
         )
         formatter = StubFormatter(fail=True)
         workflow = make_workflow(uow, formatter=formatter)
+        command = CreateTicketCommand(
+            profile_key="mephisto", actor=Actor(10, "Author", "client"),
+            idempotency_key=UUID("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+            ticket_type="destination", body="Original",
+            advertiser=CatalogAdvertiser("catalog", "catalog-key"), cap=40, cap_mode="daily",
+        )
+        with self.assertRaises(DestinationFormattingError):
+            await workflow.create_ticket(command)
+        self.assertEqual(uow.aggregates, [])
+        self.assertEqual(uow.events, [])
+        self.assertEqual(uow.notifications, [])
+
+    async def test_kalisto_keeps_its_prepared_fallback(self) -> None:
+        uow = RecordingUnitOfWork(TicketSnapshot(7, "kalisto", "destination", "open", 10))
+        workflow = make_workflow(uow, formatter=StubFormatter(fail=True))
         await workflow.create_ticket(
             CreateTicketCommand(
-                profile_key="mephisto",
+                profile_key="kalisto",
                 actor=Actor(10, "Author", "client"),
                 idempotency_key=UUID("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
                 ticket_type="destination",
@@ -458,6 +473,10 @@ class UseCaseTests(unittest.IsolatedAsyncioTestCase):
                 advertiser=CatalogAdvertiser("catalog", "catalog-key"),
                 cap=40,
                 cap_mode="daily",
+                details=DestinationRequestDetails(
+                    "Naming", "Product", "own", "Slots", "BR", Decimal("16"),
+                    "USD", "https://example.test/?id=1",
+                ),
             )
         )
         aggregate = uow.aggregates[0]
