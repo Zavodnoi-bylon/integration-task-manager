@@ -1,5 +1,35 @@
 # Проверенное состояние — 30 ноября 2026
 
+## Оба профиля: полный каталог и актуальный FAQ — production, 30 ноября
+
+Изменения `b944a94` и защита выбора `27864b1`. Общий image всех четырёх Mini App
+web/worker — `dest-bot-miniapp:20261130-faq-catalog-27864b1`. Source:
+`/home/teamactivity/integration-task-manager/releases/20261130Tfaq-catalog-27864b1`.
+Оба alias `dest-bot-miniapp/source` и `source-mephisto` снова указывают на один
+release, runtime IMAGE_TAG/CANONICAL_SOURCE_DIR согласованы; MEPHISTO_IMAGE_TAG убран.
+
+Reconnect был 103-м из 134 рекламодателей Mephisto. UI читал только первую сотню,
+а отдельный поиск находил запись. Инцидент около 16:33 МСК подтверждён запросами
+первой страницы 16:31–16:35 и последующим поиском Rec/Reco/Reconn. Исправлено чтение
+всех страниц в форме/черновике, атомарная публикация списка, локальный поиск по всему
+каталогу, минутный кеш и защита от устаревших ответов. Ручное обновление сбрасывает
+кеш; ошибка второй страницы сохраняет последний полный набор. Выбор, сделанный
+пользователем во время загрузки, не откатывается старым ответом.
+
+FAQ обновлён отдельно: Kalisto client/staff, Mephisto client/staff/buyer. Дополнены
+авто-нейминг/ленды TA, роли TheRaw, Сводка/Explorer, автор/дата, независимые устройства,
+конфликты черновиков, удаление и загрузка рекламодателей. Карта и расследование:
+[ADVERTISER_CATALOG_UI](ADVERTISER_CATALOG_UI.md).
+
+184 API/unit, 49 Node tests; Chrome 72 checks на 320/390/1280 px. На реальных данных
+до и после выпуска read-only API smoke подтвердил: Kalisto 171 запись/2 страницы,
+Mephisto 134/2, Reconnect на позиции 103; все пять вариантов FAQ возвращают 200,
+buyer по-прежнему не имеет доступа к каталогу. Production сессии/тикеты не писались.
+Четыре сервиса healthy/restarts=0, HTTPS assets совпали с release. Остальные 11
+контейнеров, Telegram-боты и AIO worker не менялись; schema 0023, права, profile env
+и расписание синхронизации сохранены. Дополнительных AIO/OR запросов не было.
+Backup/receipt: `/home/teamactivity/maintenance/faq-catalog-27864b1/verified.json`.
+
 ## TA: несколько лендов и видимость важного комментария — production, 30 ноября
 
 Release `b1c17a8`, image `dest-bot-miniapp:20261130-kalisto-landings-b1c17a8`.

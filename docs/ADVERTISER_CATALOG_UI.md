@@ -42,3 +42,9 @@ page_size=100. Запись активна, `aio_archived=false`. Старый U
 page, поиск/очистку, конкурентные ответы, ошибки и ручное обновление в обеих формах.
 API/unit suite проверяет выбор справки по server profile и роли; Chrome проверяет
 каталог и rendering FAQ на 320/390/1280 px. Фактический выпуск — в `STATUS.md`.
+
+Опубликовано 30 ноября: общий image `dest-bot-miniapp:20261130-faq-catalog-27864b1`.
+184 API/unit, 49 Node, 72 Chrome checks; live read-only API подтвердил все 171/134
+записи, вторую страницу с Reconnect и справку для пяти сочетаний профиля/аудитории.
+Оба source alias объединены, четыре Mini App healthy, прочие контейнеры сохранены.
+Backup/receipt: `/home/teamactivity/maintenance/faq-catalog-27864b1/verified.json`.
