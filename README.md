@@ -9,6 +9,7 @@
 Проверенный production release, состояние сервисов, backup и откат — [STATUS](docs/STATUS.md).
 Права баеров Mephisto — [MEPHISTO_BUYERS](docs/MEPHISTO_BUYERS.md).
 Несколько лендов в одной заявке TA — [KALISTO_LANDINGS](docs/KALISTO_LANDINGS.md).
+Полный каталог рекламодателей и профильная справка — [ADVERTISER_CATALOG_UI](docs/ADVERTISER_CATALOG_UI.md).
 Надёжность submit черновиков и доставки уведомлений, миграция `0019` и безопасная
 диагностика очереди — [RELIABILITY_FIXES_20261125](docs/RELIABILITY_FIXES_20261125.md).
 

@@ -15,10 +15,12 @@
     page: "tickets",
     advertisers: [],
     advertiserLoading: false,
+    advertiserRequest: 0,
     advertiserRefreshRunning: false,
     currentDraft: null,
     draftAdvertisers: [],
     draftAdvertiserLoading: false,
+    draftAdvertiserRequest: 0,
     importantComments: [],
     namingManual: { create: false, draft: false },
     mephistoNamingManual: { create: { source: false, approach: false }, draft: { source: false, approach: false } },
@@ -42,6 +44,9 @@
   let draftConflict = false;
   let draftRequest = 0;
   const messageDrafts = new Map();
+  let advertiserCatalogCache = null;
+  let advertiserCatalogExpires = 0;
+  let advertiserCatalogPending = null;
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -1298,63 +1303,101 @@
   }
 
   async function loadDraftAdvertisers(reset = true) {
-    if (state.draftAdvertiserLoading) return;
+    const request = ++state.draftAdvertiserRequest;
     state.draftAdvertiserLoading = true;
     const select = $("#draft-advertiser-select");
     const previous = select.value;
     const query = $("#draft-advertiser-search").value.trim();
-    if (reset) {
-      state.draftAdvertisers = [];
+    if (reset && !state.draftAdvertisers.length) {
       select.innerHTML = '<option value="">Загрузка…</option>';
     }
     try {
-      const params = new URLSearchParams(query ? {
-        mode: "search", q: query, page_size: "100",
-      } : {
-        mode: "page", page: "1", page_size: "100",
-      });
-      const data = await api(`/api/advertisers?${params}`);
+      const items = await matchingAdvertisers(query);
+      if (request !== state.draftAdvertiserRequest || query !== $("#draft-advertiser-search").value.trim()) return;
+      if (reset) state.draftAdvertisers = [];
       const known = new Set(state.draftAdvertisers.map((item) => item.key));
-      state.draftAdvertisers.push(...data.items.filter((item) => !known.has(item.key)));
+      state.draftAdvertisers.push(...items.filter((item) => !known.has(item.key)));
       const newOption = '<option value="__new__">+ Новый рекламодатель</option>';
       select.innerHTML = '<option value="" disabled selected hidden>Выбрать…</option>' + newOption + state.draftAdvertisers.map((item) => `<option value="${escapeAttr(item.key)}">${escapeHtml(item.name)}</option>`).join("");
       if ([...select.options].some((option) => option.value === previous)) select.value = previous;
     } catch (error) {
-      select.innerHTML = '<option value="__new__">Новый рекламодатель</option>';
+      if (request !== state.draftAdvertiserRequest) return;
+      if (!state.draftAdvertisers.length) select.innerHTML = '<option value="__new__">Новый рекламодатель</option>';
+      toast(error.message || "Не удалось загрузить список рекламодателей.");
     } finally {
-      state.draftAdvertiserLoading = false;
-      if (isKalisto()) syncAutoNaming("draft");
+      if (request === state.draftAdvertiserRequest) {
+        state.draftAdvertiserLoading = false;
+        if (isKalisto()) syncAutoNaming("draft");
+      }
     }
   }
 
   async function loadAdvertisers(reset = true) {
-    if (state.advertiserLoading) return;
+    const request = ++state.advertiserRequest;
     state.advertiserLoading = true;
     const select = $("#advertiser-select");
     const previous = select.value;
     const query = $("#advertiser-search").value.trim();
-    if (reset) {
-      state.advertisers = [];
+    if (reset && !state.advertisers.length) {
       select.innerHTML = '<option value="">Загрузка…</option>';
     }
     try {
-      const params = new URLSearchParams(query ? {
-        mode: "search", q: query, page_size: "100",
-      } : {
-        mode: "page", page: "1", page_size: "100",
-      });
-      const data = await api(`/api/advertisers?${params}`);
+      const items = await matchingAdvertisers(query);
+      if (request !== state.advertiserRequest || query !== $("#advertiser-search").value.trim()) return;
+      if (reset) state.advertisers = [];
       const known = new Set(state.advertisers.map((item) => item.key));
-      state.advertisers.push(...data.items.filter((item) => !known.has(item.key)));
+      state.advertisers.push(...items.filter((item) => !known.has(item.key)));
       const newOption = '<option value="__new__">+ Новый рекламодатель</option>';
       select.innerHTML = '<option value="" disabled selected hidden>Выбрать…</option>' + newOption + state.advertisers.map((item) => `<option value="${escapeAttr(item.key)}">${escapeHtml(item.name)}</option>`).join("");
       if ([...select.options].some((option) => option.value === previous)) select.value = previous;
     } catch (error) {
+      if (request !== state.advertiserRequest) return;
       if (!state.advertisers.length) select.innerHTML = '<option value="__new__">Новый рекламодатель</option>';
+      toast(error.message || "Не удалось загрузить список рекламодателей.");
     } finally {
-      state.advertiserLoading = false;
-      if (isKalisto()) syncAutoNaming("create");
+      if (request === state.advertiserRequest) {
+        state.advertiserLoading = false;
+        if (isKalisto()) syncAutoNaming("create");
+      }
     }
+  }
+
+  function invalidateAdvertiserCatalog() {
+    advertiserCatalogCache = null;
+    advertiserCatalogExpires = 0;
+    advertiserCatalogPending = null;
+  }
+
+  async function completeAdvertiserCatalog() {
+    if (advertiserCatalogCache && Date.now() < advertiserCatalogExpires) return advertiserCatalogCache;
+    if (advertiserCatalogPending) return advertiserCatalogPending;
+    const pending = (async () => {
+      const entries = new Map();
+      for (let page = 1; ; page += 1) {
+        const params = new URLSearchParams({ mode: "page", page: String(page), page_size: "100" });
+        const data = await api(`/api/advertisers?${params}`, { timeoutMs: 10000 });
+        if (!Array.isArray(data.items) || (data.has_next && !data.items.length)) throw new Error("Не удалось загрузить полный список рекламодателей. Повторите попытку.");
+        data.items.forEach((item) => entries.set(item.key, item));
+        if (!data.has_next) break;
+      }
+      const items = [...entries.values()];
+      if (advertiserCatalogPending === pending) {
+        advertiserCatalogCache = items;
+        advertiserCatalogExpires = Date.now() + 60000;
+      }
+      return items;
+    })();
+    advertiserCatalogPending = pending;
+    try { return await pending; }
+    finally { if (advertiserCatalogPending === pending) advertiserCatalogPending = null; }
+  }
+
+  async function matchingAdvertisers(query) {
+    const items = await completeAdvertiserCatalog();
+    const needle = query.toLocaleLowerCase();
+    if (!needle) return items;
+    const starts = items.filter((item) => item.name.toLocaleLowerCase().startsWith(needle));
+    return [...starts, ...items.filter((item) => !item.name.toLocaleLowerCase().startsWith(needle) && item.name.toLocaleLowerCase().includes(needle))];
   }
 
   async function refreshAdvertisers(target) {
@@ -1371,6 +1414,11 @@
         result = await api("/api/advertisers/refresh");
       }
       if (result.status === "succeeded") {
+        invalidateAdvertiserCatalog();
+        state.advertiserRequest += 1;
+        state.draftAdvertiserRequest += 1;
+        state.advertiserLoading = false;
+        state.draftAdvertiserLoading = false;
         if (target === "draft") await loadDraftAdvertisers(true);
         else await loadAdvertisers(true);
         toast("Список рекламодателей обновлён");

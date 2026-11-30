@@ -3,6 +3,7 @@
 `kalisto/` and `mephisto/` each contain `FAQ_CLIENT.md` and `FAQ_TECHNICIAN.md`.
 The authenticated `/api/help` endpoint selects by server profile and current role.
 Clients and supervisors receive client help; technicians and admins receive staff help.
+Mephisto buyers receive `mephisto/FAQ_BUYER.md`, limited to their general-task flow.
 Request parameters cannot select another profile or audience.
 
 Docker packages this directory under `/app/help/faq`. Missing profile content fails
@@ -19,3 +20,9 @@ User-visible differences:
   formatter flow, optional important comments.
 - Both: title search, 50-row pagination, permissions, CAP categories, private drafts,
   General review, Destination completion, Postbacks and separately allowed analytics.
+
+Reviewed 2026-11-30 against the deployed profile flags: Kalisto has structured,
+editable automatic naming and labeled landing rows; Mephisto has offer-text parsing,
+source/approach choices, a compact Summary with the Explorer handoff, and buyer/BDM
+team permissions. Both describe author/creation time, independent device sessions,
+draft conflicts, scroll restoration and owner-only ticket deletion.

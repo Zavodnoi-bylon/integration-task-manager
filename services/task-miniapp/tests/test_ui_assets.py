@@ -60,7 +60,7 @@ class UiAssetTests(unittest.TestCase):
         self.assertNotIn('id="advertiser-more"', self.html)
         self.assertNotIn('id="draft-advertiser-more"', self.html)
         self.assertNotIn("advertiser-more", self.js)
-        self.assertIn('mode: "page", page: "1", page_size: "100"', self.js)
+        self.assertIn('mode: "page", page: String(page), page_size: "100"', self.js)
 
     def test_advertiser_catalog_has_profile_scoped_manual_refresh(self) -> None:
         self.assertIn('id="advertiser-refresh"', self.html)
