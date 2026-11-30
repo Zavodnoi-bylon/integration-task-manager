@@ -1,4 +1,29 @@
-# Проверенное состояние — 29 ноября 2026
+# Проверенное состояние — 30 ноября 2026
+
+## TA: несколько лендов и видимость важного комментария — production, 30 ноября
+
+Release `b1c17a8`, image `dest-bot-miniapp:20261130-kalisto-landings-b1c17a8`.
+В Kalisto до 20 строк **Метка | Ссылка**, добавление/удаление и live preview.
+Общий нейминг редактируется один раз, сервер добавляет произвольную метку каждого
+ленда. OR получает чистые URL и прежний advertiser context; сопоставление по
+порядку, число строк и tracking checks сохранены. Новые рекламодатели обходят OR.
+Важный комментарий виден также при fallback без `destination_results` — причина
+скрытия комментария у #85 устранена; сам тикет не редактировался.
+
+184 API/unit, 47 PostgreSQL на отдельной копии, 35 Node tests; Chrome 100 checks
+на 320/360/390/1280 px. Дополнительно один реальный OR запрос по исходным данным
+#85: три проверенных результата REG/Wheel/Wheel2, без создания нового тикета.
+После выпуска gateway подтвердил комментарий #85 для автора и staff read-only.
+
+Обновлены только `dest-bot-miniapp-kalisto-web-1` и `kalisto-worker-1`:
+healthy/restarts=0, публичные assets совпали с release. Остальные 13 контейнеров,
+включая Mephisto и оба Telegram-бота, не менялись. Схема остаётся 0023, права,
+profile env и сессии сохранены. Source:
+`/home/teamactivity/integration-task-manager/releases/20261130Tkalisto-landings-b1c17a8`;
+alias `dest-bot-miniapp/source` обновлён. `source-mephisto` оставлен на 4559a47;
+runtime `MEPHISTO_IMAGE_TAG=20261129-multi-device-4559a47` фиксирует прежний image.
+Backup/receipt: `/home/teamactivity/maintenance/kalisto-landings-b1c17a8/verified.json`.
+Карта файлов и формат хранения: [KALISTO_LANDINGS](KALISTO_LANDINGS.md).
 
 ## Независимые устройства и защита черновиков — production, 29 ноября
 
