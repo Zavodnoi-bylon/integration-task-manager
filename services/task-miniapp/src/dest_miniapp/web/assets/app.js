@@ -1306,7 +1306,6 @@
     const request = ++state.draftAdvertiserRequest;
     state.draftAdvertiserLoading = true;
     const select = $("#draft-advertiser-select");
-    const previous = select.value;
     const query = $("#draft-advertiser-search").value.trim();
     if (reset && !state.draftAdvertisers.length) {
       select.innerHTML = '<option value="">Загрузка…</option>';
@@ -1314,6 +1313,7 @@
     try {
       const items = await matchingAdvertisers(query);
       if (request !== state.draftAdvertiserRequest || query !== $("#draft-advertiser-search").value.trim()) return;
+      const previous = select.value;
       if (reset) state.draftAdvertisers = [];
       const known = new Set(state.draftAdvertisers.map((item) => item.key));
       state.draftAdvertisers.push(...items.filter((item) => !known.has(item.key)));
@@ -1336,7 +1336,6 @@
     const request = ++state.advertiserRequest;
     state.advertiserLoading = true;
     const select = $("#advertiser-select");
-    const previous = select.value;
     const query = $("#advertiser-search").value.trim();
     if (reset && !state.advertisers.length) {
       select.innerHTML = '<option value="">Загрузка…</option>';
@@ -1344,6 +1343,7 @@
     try {
       const items = await matchingAdvertisers(query);
       if (request !== state.advertiserRequest || query !== $("#advertiser-search").value.trim()) return;
+      const previous = select.value;
       if (reset) state.advertisers = [];
       const known = new Set(state.advertisers.map((item) => item.key));
       state.advertisers.push(...items.filter((item) => !known.has(item.key)));

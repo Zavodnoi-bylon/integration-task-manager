@@ -44,6 +44,11 @@ for(const draft of [false,true]){
   await app.refreshAdvertisers(draft?'draft':'create');
   assert.equal(refreshes,1);assert.equal(entries(app).length,135);assert.match(node(select).innerHTML,/Reconnect/);assert.match(node(select).innerHTML,/New advertiser/);assert.equal(app.state.advertiserRefreshRunning,false);
  });
+ test(label+': selection made during a reload is retained',async()=>{
+  const {app,node,items,setApi}=harness();await load(app);node(select).value='k0';app.invalidateAdvertiserCatalog();let release;const waiting=new Promise(r=>release=r);
+  setApi(async(url)=>{await waiting;const page=Number(new URLSearchParams(url.split('?')[1]).get('page'));return {items:items.slice((page-1)*100,page*100),has_next:page===1};});
+  const pending=load(app);node(select).value='k102';release();await pending;assert.equal(node(select).value,'k102');
+ });
 }
 test('create and draft share one complete in-flight catalog, not separate page requests',async()=>{
  const {app,calls}=harness();await Promise.all([app.loadAdvertisers(),app.loadDraftAdvertisers()]);assert.equal(calls.length,2);assert.equal(app.state.advertisers.length,134);assert.equal(app.state.draftAdvertisers.length,134);
