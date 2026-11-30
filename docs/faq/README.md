@@ -24,5 +24,6 @@ User-visible differences:
 Reviewed 2026-11-30 against the deployed profile flags: Kalisto has structured,
 editable automatic naming and labeled landing rows; Mephisto has offer-text parsing,
 source/approach choices, a compact Summary with the Explorer handoff, and buyer/BDM
-team permissions. Both describe author/creation time, independent device sessions,
-draft conflicts, scroll restoration and owner-only ticket deletion.
+team permissions. Published help is a short guide to the user's available actions.
+Keep deletion, session internals, sync schedules, infrastructure and owner/operator
+details in project documentation, outside these user-facing files.
