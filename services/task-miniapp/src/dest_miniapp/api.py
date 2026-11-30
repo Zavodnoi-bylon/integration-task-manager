@@ -69,6 +69,7 @@ from .gateway import (
     TicketQuery,
 )
 from .models import Actor
+from .landings import LandingInputError, parse_landings
 from .permissions import can_delete_tickets
 from .sessions import SessionRecord, SessionStore, csrf_matches
 from .settings import Settings
@@ -216,6 +217,10 @@ def create_app(
         # Only fixed categories and field names: never log the offer, URL, token or raw exception.
         logging.getLogger(__name__).warning("destination_rejected profile=%s category=%s missing_fields=%s", settings.profile_key, code, ",".join(fields) or "none")
         return _error_response(status, detail, code=code, missing_fields=list(fields), **({"draft_version": exc.draft_version} if getattr(exc,"draft_version",None) is not None else {}))
+
+    @app.exception_handler(LandingInputError)
+    async def landing_input_handler(_request: Request, exc: LandingInputError):
+        return _error_response(422, f"{exc} Тикет не создан. Данные остались в форме.", code="invalid_landing_input")
 
     @app.exception_handler(InsufficientPrivilege)
     async def registration_denied_handler(_request: Request, exc: InsufficientPrivilege):
@@ -1060,6 +1065,7 @@ def _validate_destination_submission(profile_key: str, payload: object) -> None:
                 status_code=422,
                 detail="Kalisto requires complete structured Destination fields",
             )
+        parse_landings(payload.details.landing_url, payload.details.naming)
         return
     if payload.details is not None:
         raise HTTPException(

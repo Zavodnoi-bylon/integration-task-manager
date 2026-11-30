@@ -119,6 +119,16 @@
   }
 
   function bindEvents() {
+    for (const prefix of ["destination-", "draft-"]) {
+      renderLandingRows(prefix);
+      $(`#${prefix}landing-add`).addEventListener("click", () => {
+        const rows = landingRowValues(prefix);
+        if (rows.length >= 20) return;
+        rows.push({ label: "", url: "" });
+        renderLandingRows(prefix, rows);
+        $(`#${prefix}landing-rows`).lastElementChild.querySelector("[data-landing-label]").focus();
+      });
+    }
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") resumeNeeded = true;
       else if (resumeNeeded) resumeWorkspace();
@@ -640,7 +650,7 @@
     const internal = ticket.internal_history?.length ? `<section class="internal-box"><h3>Внутренняя история</h3>${ticket.internal_history.map((item) => messageHtml(item, true)).join("")}</section>` : "";
     const destination = ticket.ticket_type === "destination" && ticket.destination_results?.length
       ? `<div class="destination-results">${ticket.destination_results.map((item, index) => `<section class="destination-result"><h2>${escapeHtml(item.naming)}</h2><h3>Destination:</h3><p class="destination-url">${escapeHtml(item.url)}</p>${index === 0 ? importantMarkup(ticket.important_comment, ticket.new_advertiser) : ""}</section>`).join("")}</div>`
-      : `<p class="detail-description">${escapeHtml(ticket.description)}</p>`;
+      : `<p class="detail-description">${escapeHtml(ticket.description)}</p>${importantMarkup(ticket.important_comment, ticket.new_advertiser)}`;
     $("#ticket-detail").innerHTML = `
       <header class="detail-head">
         <div class="ticket-meta"><span>#${publicTicketNumber(ticket)}</span>${statusBadge(ticket.status)}</div>
@@ -826,6 +836,7 @@
     try {
       const result = await api("/api/tickets", { method: "POST", body: payload });
       event.target.reset();
+      if (isKalisto()) renderLandingRows("destination-", [{ label: "", url: "" }]);
       state.namingManual.create = false;
       state.mephistoNamingManual.create = { source: false, approach: false };
       syncCapInput("#cap-input", "cap-mode");
@@ -931,6 +942,73 @@
     const reset = $(draft ? "#draft-naming-reset" : "#destination-naming-reset");
     if (!state.namingManual[context]) input.value = buildKalistoNaming(context);
     reset.classList.toggle("hidden", !state.namingManual[context]);
+    updateLandingPreviews(draft ? "draft-" : "destination-");
+  }
+
+  function deserializeLandingRows(raw) {
+    const lines = raw.replaceAll("\r\n", "\n").split("\n").filter((line) => line.trim());
+    return lines.length ? lines.map((line) => {
+      // Tab separation also preserves unfinished label/URL fields in saved drafts.
+      if (line.includes("\t")) { const [label, ...url] = line.split("\t"); return { label, url: url.join("\t") }; }
+      const match = line.trim().match(/^(.*?)(https?:\/\/\S+)$/i);
+      return match ? { label: match[1].trim().replace(/\s+[-–—]$|:$/, "").trim(), url: match[2] } : { label: "", url: line.trim() };
+    }) : [{ label: "", url: "" }];
+  }
+
+  function serializeLandingRows(rows) {
+    return rows.map(({ label, url }) => label.trim() ? `${label.trim()}\t${url.trim()}` : url.trim()).join("\n");
+  }
+
+  function landingRowValues(prefix) {
+    return [...$(`#${prefix}landing-rows`).querySelectorAll(".landing-row")].map((row) => ({
+      label: row.querySelector("[data-landing-label]").value,
+      url: row.querySelector("[data-landing-url]").value,
+    }));
+  }
+
+  function updateLandingPreviews(prefix) {
+    const container = $(`#${prefix}landing-rows`);
+    if (!container?.querySelectorAll) return;
+    const naming = $(`#${prefix}naming`).value.trim();
+    container.querySelectorAll(".landing-row").forEach((row) => {
+      const label = row.querySelector("[data-landing-label]").value.trim();
+      const preview = row.querySelector("[data-landing-preview]");
+      preview.textContent = naming ? `${naming}${label ? ` | ${label}` : ""}` : "Заполните поля нейминга выше";
+    });
+  }
+
+  function renderLandingRows(prefix, rows = deserializeLandingRows($(`#${prefix}landing`).value)) {
+    const container = $(`#${prefix}landing-rows`);
+    container.innerHTML = rows.map((item, index) => `<div class="landing-row">
+      <input data-landing-label aria-label="Метка ленда ${index + 1}" placeholder="Метка" maxlength="512" value="${escapeAttr(item.label)}">
+      <input data-landing-url aria-label="Ссылка ленда ${index + 1}" placeholder="https://…" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="16384" value="${escapeAttr(item.url)}">
+      <button type="button" data-landing-remove class="landing-remove" aria-label="Удалить ленд ${index + 1}" ${rows.length === 1 ? "disabled" : ""}>×</button>
+      <small class="landing-preview" data-landing-preview></small>
+    </div>`).join("");
+    container.querySelectorAll(".landing-row").forEach((row, index) => {
+      row.querySelector("[data-landing-remove]").addEventListener("click", () => {
+        const next = landingRowValues(prefix); next.splice(index, 1); renderLandingRows(prefix, next);
+      });
+      row.querySelectorAll("input").forEach((input) => input.addEventListener("input", () => {
+        $(`#${prefix}landing`).value = serializeLandingRows(landingRowValues(prefix));
+        updateLandingPreviews(prefix);
+      }));
+    });
+    $(`#${prefix}landing`).value = serializeLandingRows(rows);
+    $(`#${prefix}landing-add`).disabled = rows.length >= 20;
+    updateLandingPreviews(prefix);
+  }
+
+  function missingLandingFields(prefix) {
+    const rows = [...$(`#${prefix}landing-rows`).querySelectorAll(".landing-row")];
+    return rows.flatMap((row, index) => {
+      const missing = [];
+      const label = row.querySelector("[data-landing-label]");
+      const url = row.querySelector("[data-landing-url]");
+      if (!url.value.trim()) missing.push(requiredField(url, `ссылка ленда ${index + 1}`));
+      if (rows.length > 1 && !label.value.trim()) missing.push(requiredField(label, `метка ленда ${index + 1}`));
+      return missing;
+    });
   }
 
   function markNamingManual(context) {
@@ -970,8 +1048,7 @@
       [requiredField($(`#${prefix}approach`), "подход"), !details.approach],
       [requiredField($(`#${prefix}rate`), "ставка"), !Number.isFinite(details.rate) || details.rate <= 0],
       [requiredField($(`#${prefix}currency`), "валюта"), !details.currency],
-      [requiredField($(`#${prefix}landing`), "основной ленд"), !details.landing_url],
-    ].filter(([, missing]) => missing).map(([field]) => field);
+    ].filter(([, missing]) => missing).map(([field]) => field).concat(missingLandingFields(prefix));
   }
 
   async function loadDrafts() {
@@ -1028,6 +1105,7 @@
       $("#draft-rate").value = details.rate || "";
       $("#draft-currency").value = details.currency || "";
       $("#draft-landing").value = details.landing_url || "";
+      renderLandingRows("draft-");
       $("#draft-clickid").value = details.clickid_subid || "";
       $("#draft-additional").value = details.additional || "";
       state.namingManual.draft = Boolean(
@@ -1117,7 +1195,7 @@
         geo: text("#draft-geo") || null,
         rate: rate || null,
         currency: text("#draft-currency") || null,
-        landing_url: text("#draft-landing") || null,
+        landing_url: $("#draft-landing").value || null,
         clickid_subid: text("#draft-clickid"),
         additional: text("#draft-additional"),
       };

@@ -131,7 +131,6 @@ class UiAssetTests(unittest.TestCase):
             "GEO",
             "ставка",
             "валюта",
-            "основной ленд",
         ):
             self.assertIn(f'"{label}"', self.js)
         self.assertIn('setAttribute("aria-invalid", "true")', self.js)
@@ -143,6 +142,7 @@ class UiAssetTests(unittest.TestCase):
             self.js,
         )
         self.assertIn('[aria-invalid="true"]', self.css)
+        self.assertIn('missingLandingFields(prefix)', self.js)
 
     def test_kalisto_naming_is_generated_but_can_be_overridden(self) -> None:
         for field_id in (

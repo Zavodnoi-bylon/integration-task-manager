@@ -144,7 +144,7 @@ input:disabled { color: var(--muted); background: #191a1d; }
 .check-row { display: flex; align-items: center; gap: 10px; padding: 4px 2px; color: #d2d4d8; cursor: pointer; }
 .check-row input { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent); }
 .type-switch label { cursor: pointer; }
-.type-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.type-switch input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
 .type-switch span { display: block; padding: 11px 8px; border-radius: 11px; color: var(--muted); text-align: center; font-weight: 700; }
 .type-switch input:checked + span { color: #fff; background: var(--surface-2); }
 .cap-mode-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -185,6 +185,14 @@ button:disabled { opacity: .5; cursor: wait; }
 .destination-result h2 { font-size: 20px; line-height: 1.3; }
 .destination-result h3 { color: var(--muted); font-size: 13px; }
 .destination-url { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
+.landing-hint { display: block; margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.landing-rows { display: grid; gap: 12px; min-width: 0; }
+.landing-row { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.6fr) 28px; gap: 6px; min-width: 0; }
+.landing-row input { min-width: 0; padding: 12px 8px; border-radius: 10px; }
+.landing-remove { padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: var(--surface-2); font-size: 22px; cursor: pointer; }
+.landing-remove:disabled { opacity: .3; cursor: default; }
+.landing-preview { grid-column: 1 / -1; color: var(--muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.landing-add { justify-self: start; padding: 10px 14px; font-size: 13px; }
 .important-comment { min-width: 0; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .important-comment h3 { margin-bottom: 6px; color: #ffb28f; }
 .important-comment p { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }

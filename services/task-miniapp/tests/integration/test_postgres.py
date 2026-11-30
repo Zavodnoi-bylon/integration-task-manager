@@ -1085,5 +1085,43 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["attempts"], 2)
 
 
+    async def test_kalisto_multiple_landings_persist_and_are_visible_to_both_roles(self):
+        from dest_miniapp.landings import parse_landings
+
+        class MultiFormatter(Formatter):
+            async def format(self, request):
+                self.calls += 1
+                return DestinationFormatResult("formatted", None, results=tuple(
+                    DestinationResult(item.naming, item.url)
+                    for item in parse_landings(request.details.landing_url, request.details.naming)))
+
+        formatter = MultiFormatter()
+        workflow = TicketWorkflow(
+            PostgresTicketMutationUow(self.db, technical_actor_telegram_id=200),
+            advertisers=Catalog(), destination_formatter=formatter,
+            idempotency_reservations=PostgresIdempotencyReservations(self.db))
+        raw = "REG\thttps://example.test/?landing=48\nWheel\thttps://example.test/?landing=150\nWheel2\thttps://example.test/?landing=280"
+        details = DestinationRequestDetails("Base", "Brand", "own", "Slots", "MX", Decimal("28"), "USD", raw)
+        command = CreateTicketCommand(
+            profile_key="kalisto", actor=Actor(100, "Client", "client"),
+            idempotency_key=UUID("15151515-1515-4515-8515-151515151515"),
+            ticket_type="destination", body="", advertiser=CatalogAdvertiser("catalog", "key"),
+            cap=100, cap_mode="lifetime", details=details, important_comment="Do a test registration")
+        created = await workflow.create_ticket(command)
+        self.assertTrue((await workflow.create_ticket(command)).replayed)
+        self.assertEqual(formatter.calls, 1)
+        gateway = PostgresMiniAppGateway(self.db, profile_key="kalisto", profile_name="Kalisto",
+                                        advertiser_catalog=EmptyCatalog(), postback_service=EmptyPostbacks())
+        for actor in (Actor(100, "Client", "client"), Actor(200, "Tech", "technician")):
+            detail = await gateway.get_ticket_view(profile_key="kalisto", actor=actor, ticket_id=created.ticket_id)
+            self.assertEqual(detail.important_comment, "Do a test registration")
+            self.assertEqual([item.naming for item in detail.destination_results], ["Base | REG", "Base | Wheel", "Base | Wheel2"])
+            self.assertEqual([item.url for item in detail.destination_results], [item.url for item in parse_landings(raw, "Base")])
+        async with self.db.pool.connection() as connection:
+            row = await (await connection.execute("SELECT landing_url,processing_status FROM ticketing.destination_requests WHERE ticket_id=%s", (created.ticket_id,))).fetchone()
+        self.assertEqual(row["landing_url"], raw)
+        self.assertEqual(row["processing_status"], "validated")
+
+
 if __name__ == "__main__":
     unittest.main()

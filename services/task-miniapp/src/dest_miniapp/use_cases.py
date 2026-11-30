@@ -23,6 +23,7 @@ from .domain import (
     plan_transition,
 )
 from .models import Actor
+from .landings import parse_landings
 from .permissions import can_delete_tickets
 
 
@@ -465,6 +466,10 @@ class TicketWorkflow:
                 raise ValueError("Kalisto requires complete naming components")
         elif command.details is not None:
             raise ValueError("structured destination details are only valid for Kalisto")
+        expected_landings = (
+            parse_landings(command.details.landing_url, command.details.naming)
+            if command.details is not None else ()
+        )
         important_comment = (command.important_comment or "").strip() or None
         if isinstance(command.advertiser, CatalogAdvertiser):
             advertiser = await self._advertisers.resolve(
@@ -514,8 +519,8 @@ class TicketWorkflow:
                         "formatter returned no validated results"
                     )
                 if command.details is not None and (
-                    len(formatted.results) != 1
-                    or formatted.results[0].naming != command.details.naming
+                    tuple(item.naming for item in formatted.results)
+                    != tuple(item.naming for item in expected_landings)
                 ):
                     raise DestinationFormattingError(
                         "formatter changed the immutable naming"
@@ -682,12 +687,13 @@ def _kalisto_source_message(
 def _kalisto_passthrough(
     details: DestinationRequestDetails,
 ) -> DestinationFormatResult:
+    landings = parse_landings(details.landing_url, details.naming)
     return DestinationFormatResult(
-        formatted_ticket=(
-            f"{details.naming}\n\nDestination:\n{details.landing_url}"
+        formatted_ticket="\n\n".join(
+            f"{item.naming}\n\nDestination:\n{item.url}" for item in landings
         ),
         internal_note=None,
-        results=(DestinationResult(details.naming, details.landing_url),),
+        results=tuple(DestinationResult(item.naming, item.url) for item in landings),
     )
 
 

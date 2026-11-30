@@ -22,6 +22,7 @@ from .dto import (
 from .domain import InvalidTransition
 from .gateway import AccessDenied, AdvertiserQuery, ResourceNotFound, TicketQuery
 from .models import Actor, TelegramIdentity
+from .landings import parse_landings
 from .postgres import PostgresDatabase
 from .use_cases import (
     DraftConflict,
@@ -82,10 +83,10 @@ class CanonicalDestinationFormatterAdapter(DestinationFormatterPort):
                 url_parameters=request.suffix or "",
                 external_id_policy=request.external_id_policy,
                 expected_source_urls=(
-                    (request.details.landing_url,) if request.details else None
+                    tuple(item.url for item in parse_landings(request.details.landing_url, request.details.naming)) if request.details else None
                 ),
                 server_namings=(
-                    (request.details.naming,) if request.details else None
+                    tuple(item.naming for item in parse_landings(request.details.landing_url, request.details.naming)) if request.details else None
                 ),
                 **({"naming_preferences": asdict(request.mephisto_naming)} if request.mephisto_naming is not None else {}),
             )
@@ -119,7 +120,7 @@ class CanonicalDestinationFormatterAdapter(DestinationFormatterPort):
 def _structured_destination_model_input(
     details: DestinationRequestDetails,
 ) -> str:
-    lines = [f"Landing URL: {details.landing_url}"]
+    lines = [f"Landing URL: {item.url}" for item in parse_landings(details.landing_url, details.naming)]
     if details.clickid_subid:
         lines.append(f"ClickID / SubID: {details.clickid_subid}")
     if details.additional:

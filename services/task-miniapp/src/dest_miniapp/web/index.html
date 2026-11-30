@@ -106,8 +106,11 @@
                 <label class="field-label" for="destination-naming">Итоговый нейминг</label>
                 <input id="destination-naming" maxlength="512">
                 <button class="secondary-button hidden" id="destination-naming-reset" type="button">Собрать заново</button>
-                <label class="field-label" for="destination-landing">Основной ленд</label>
-                <textarea id="destination-landing" maxlength="16384" rows="3"></textarea>
+                <div class="field-label" id="destination-landing-label">Ленды</div>
+                <small class="landing-hint">Метка добавится в конец нейминга. Для одной ссылки метка необязательна.</small>
+                <div id="destination-landing-rows" class="landing-rows" aria-labelledby="destination-landing-label"></div>
+                <button id="destination-landing-add" type="button" class="secondary-button landing-add">+ Добавить ленд</button>
+                <textarea id="destination-landing" class="hidden" hidden maxlength="16384"></textarea>
                 <input id="destination-clickid" type="hidden">
                 <input id="destination-additional" type="hidden">
               </div>
@@ -305,8 +308,11 @@
           <label class="field-label" for="draft-naming">Итоговый нейминг</label>
           <input id="draft-naming" maxlength="512">
           <button class="secondary-button hidden" id="draft-naming-reset" type="button">Собрать заново</button>
-          <label class="field-label" for="draft-landing">Основной ленд</label>
-          <textarea id="draft-landing" maxlength="16384" rows="3"></textarea>
+          <div class="field-label" id="draft-landing-label">Ленды</div>
+          <small class="landing-hint">Метка добавится в конец нейминга. Для одной ссылки метка необязательна.</small>
+          <div id="draft-landing-rows" class="landing-rows" aria-labelledby="draft-landing-label"></div>
+          <button id="draft-landing-add" type="button" class="secondary-button landing-add">+ Добавить ленд</button>
+          <textarea id="draft-landing" class="hidden" hidden maxlength="16384"></textarea>
           <input id="draft-clickid" type="hidden">
           <input id="draft-additional" type="hidden">
         </div>
