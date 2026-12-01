@@ -272,7 +272,7 @@ class DestinationTicketCreate(StrictInput):
 
 
 class DraftLanding(StrictInput):
-    label: str = Field(default="", max_length=256)
+    label: str = Field(default="", max_length=512)
     url: str = Field(default="", max_length=16_384)
 
 
