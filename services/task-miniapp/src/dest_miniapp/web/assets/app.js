@@ -1182,7 +1182,14 @@
   function watchDestinationForm(context, force = false) {
     if (!state.me || state.me.capabilities.create_destination === false) return;
     const draft = context === "draft";
-    if (draft && (!state.currentDraft || draftConflict || draftMutationPending)) return;
+    if (draft && (!state.currentDraft || draftMutationPending)) return;
+    if (draft && draftConflict) {
+      if (formSaves.draft) {
+        formSaves.draft.entry.latest = captureDestinationForm("draft");
+        formSaves.draft.persist().catch(() => {});
+      }
+      return;
+    }
     if (!draft && (state.page !== "create" || (createSubmitting && !force))) return;
     if ($(`input[name='${draft ? "draft-ticket-type" : "ticket-type"}']:checked`)?.value !== "destination") return;
     const snapshot = captureDestinationForm(context);
@@ -1374,6 +1381,7 @@
       if (draftConflict) {
         try {
           if (!formSaves.draft) return false;
+          formSaves.draft.entry.latest = captureDestinationForm("draft");
           await formSaves.draft.persist();
           formSaves.draft.stopped = true;
           formSaves.draft = null;
@@ -1576,6 +1584,12 @@
 
   function showDraftConflict(unavailable = false) {
     draftConflict = true;
+    if (state.currentDraft && window.DestinationDrafts) {
+      formSaves.draft ||= makeFormSave("draft");
+      formSaves.draft.entry.blocked = true;
+      formSaves.draft.entry.latest = captureDestinationForm("draft");
+      formSaves.draft.persist().catch(() => {});
+    }
     $("#draft-conflict").classList.remove("hidden");
     $("#draft-conflict-message").textContent = unavailable
       ? "Черновик уже отправлен или удалён на другом устройстве. Ваш текст остался в форме."

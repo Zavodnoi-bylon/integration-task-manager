@@ -49,6 +49,11 @@ test('conflicts never clear the local copy or advance its version', async () => 
   const {save, rows} = harness(async () => {throw Object.assign(new Error('changed'), {code: 'draft_conflict'});});
   save.update({body: 'my changes'}); await assert.rejects(save.detach());
   assert.equal(save.entry.version, 0); assert.equal(rows.size, 1); assert.equal(save.stopped, false);
+  assert.equal(save.entry.blocked, true);
+  let writes = 0;
+  const recovered = harness(async () => {writes++;}, structuredClone(rows.get(save.entry.key)));
+  await assert.rejects(recovered.save.detach());
+  assert.equal(writes, 0, 'known conflicts must never be retried automatically after reload');
 });
 test('unchanged autosave has no additional request and keeps one stable draft identity', async () => {
   let calls = 0;

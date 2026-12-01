@@ -29,6 +29,7 @@
       try { await this.pending; } finally { this.pending = null; }
     }
     async run() {
+      if (this.entry.blocked) throw Object.assign(new Error("Черновик изменён на другом устройстве. Откройте локальную копию или загрузите актуальную версию."), {code: "draft_conflict"});
       while (this.entry.inflight || JSON.stringify(this.entry.latest) !== JSON.stringify(this.entry.saved)) {
         if (this.stopped) return;
         this.changed("saving");
@@ -43,10 +44,11 @@
           this.entry.inflight = null;
           await this.persist().catch(() => {});
         } catch (error) {
+          if (error.code === "draft_conflict" || error.status === 404) this.entry.blocked = true;
           if (Number.isInteger(error.draftId)) {
             this.entry.draft_id = error.draftId;
-            await this.persist().catch(() => {});
           }
+          await this.persist().catch(() => {});
           this.changed(error.code === "draft_conflict" || error.status === 404 ? "conflict" : "error", error);
           throw error;
         }
