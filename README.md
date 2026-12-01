@@ -8,6 +8,7 @@
 Подробности и порядок миграции — [MINIAPP_ONLY_CHAT](docs/MINIAPP_ONLY_CHAT.md).
 Проверенный production release, состояние сервисов, backup и откат — [STATUS](docs/STATUS.md).
 Права баеров Mephisto — [MEPHISTO_BUYERS](docs/MEPHISTO_BUYERS.md).
+Исходные ссылки нового рекламодателя Mephisto — [MEPHISTO_NEW_ADVERTISER](docs/MEPHISTO_NEW_ADVERTISER.md).
 Несколько лендов в одной заявке TA — [KALISTO_LANDINGS](docs/KALISTO_LANDINGS.md).
 Полный каталог рекламодателей и профильная справка — [ADVERTISER_CATALOG_UI](docs/ADVERTISER_CATALOG_UI.md).
 Надёжность submit черновиков и доставки уведомлений, миграция `0019` и безопасная

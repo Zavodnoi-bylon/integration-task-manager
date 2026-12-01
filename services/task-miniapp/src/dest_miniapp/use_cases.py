@@ -218,6 +218,7 @@ class DestinationFormatRequest:
     details: DestinationRequestDetails | None = None
     external_id_policy: tuple[ExternalIdentifierPolicySpec, ...] = ()
     mephisto_naming: MephistoNamingOptions | None = None
+    new_advertiser: bool = False
 
 
 @dataclass(frozen=True)
@@ -502,6 +503,7 @@ class TicketWorkflow:
             source_body=source_body,
             details=command.details,
             external_id_policy=advertiser.external_id_policy,
+            new_advertiser=is_new_advertiser,
             mephisto_naming=(command.mephisto_naming or MephistoNamingOptions()) if command.profile_key == "mephisto" else None,
         )
         fallback_diagnostic = None

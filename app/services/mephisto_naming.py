@@ -29,6 +29,7 @@ def _component(value: object, field: str, *, limit: int = 256) -> str | None:
 def parse_mephisto_results(
     text: str, *, advertiser: str, cap: CapValue, cap_mode: str | None,
     preferences: dict[str, object],
+    source_urls: tuple[str, ...] | None = None,
 ) -> tuple[DestinationResultItem, ...]:
     try:
         payload = json.loads(text)
@@ -36,6 +37,8 @@ def parse_mephisto_results(
         raise DestinationContractError("Invalid extraction JSON", code="invalid_model_json") from exc
     if not isinstance(payload, dict) or set(payload) != {"results"} or not isinstance(payload["results"], list) or not payload["results"]:
         raise DestinationContractError("Invalid extraction shape", code="invalid_model_shape")
+    if source_urls is not None and len(payload['results']) != len(source_urls):
+        raise DestinationContractError("Destination result count does not match source URL count", code="destination_result_count_mismatch")
     advertiser_component = _component(advertiser, "advertiser")
     if advertiser_component is None:
         raise DestinationContractError("Advertiser is required", code="invalid_naming_components")
@@ -67,7 +70,7 @@ def parse_mephisto_results(
         fields = tuple(name for name in ("GEO", "ставка", "валюта") if name in missing_fields)
         raise DestinationContractError("Could not determine required naming fields", code="missing_naming_fields", fields=fields)
     rows = []
-    for row, geo, currency, rate in prepared:
+    for index, (row, geo, currency, rate) in enumerate(prepared):
         product = _component(row["product"], "product") or advertiser_component
         extracted_source = _component(row["source"], "source", limit=64)
         extracted_approach = _component(row["approach"], "approach", limit=128)
@@ -75,7 +78,7 @@ def parse_mephisto_results(
         approach = default_approach if preferences.get("approach_override") is True else extracted_approach or default_approach
         source = {"fb": "FB", "aso": "ASO"}.get(source.casefold(), source)
         approach = {"slots": "Slots", "crash": "Crash"}.get(approach.casefold(), approach)
-        if row["warnings"]:
+        if row["warnings"] and source_urls is None:
             raise DestinationContractError("Destination needs tracking review", code="mephisto_tracking_warning")
         assert rate is not None and currency is not None and geo is not None
         number = format(rate.normalize(), "f")
@@ -91,5 +94,7 @@ def parse_mephisto_results(
         landing = _component(row["landing_name"], "landing_name", limit=128)
         if landing:
             parts.append(landing)
-        rows.append({"naming": " | ".join(parts), "destination_url": row["destination_url"], "warnings": row["warnings"]})
+        rows.append({"naming": " | ".join(parts),
+                     "destination_url": source_urls[index] if source_urls is not None else row["destination_url"],
+                     "warnings": [] if source_urls is not None else row["warnings"]})
     return parse_model_results(json.dumps({"results": rows}, ensure_ascii=False))

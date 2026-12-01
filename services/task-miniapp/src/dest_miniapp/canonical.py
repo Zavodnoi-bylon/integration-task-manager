@@ -89,6 +89,7 @@ class CanonicalDestinationFormatterAdapter(DestinationFormatterPort):
                     tuple(item.naming for item in parse_landings(request.details.landing_url, request.details.naming)) if request.details else None
                 ),
                 **({"naming_preferences": asdict(request.mephisto_naming)} if request.mephisto_naming is not None else {}),
+                **({"preserve_source_urls": True} if request.profile_key == "mephisto" and request.new_advertiser else {}),
             )
         except Exception as exc:
             if exc.__class__.__name__.endswith(("FormatterError", "ConfigurationError")):

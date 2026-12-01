@@ -164,6 +164,7 @@ class DestinationService:
         expected_source_urls: tuple[str, ...] | None = None,
         server_namings: tuple[str, ...] | None = None,
         naming_preferences: dict[str, object] | None = None,
+        preserve_source_urls: bool = False,
     ) -> DestinationFormatResult:
         advertiser = advertiser.strip()
         source_body = source_body.strip()
@@ -173,6 +174,11 @@ class DestinationService:
             raise ValueError("Advertiser must fit on one line")
         if not source_body:
             raise ValueError("Source offer cannot be empty")
+        if preserve_source_urls and (
+            naming_preferences is None or server_namings is not None
+            or url_parameters.strip() or external_id_policy
+        ):
+            raise ValueError("Source URL passthrough requires a new Mephisto advertiser without configured tracking")
         if naming_preferences is not None and not extract_source_urls(source_body):
             raise DestinationFormatterError(
                 "Source offer has no landing URL", code="missing_source_url",
@@ -224,6 +230,8 @@ class DestinationService:
             if server_namings is not None:
                 raise ValueError("Naming modes cannot be combined")
             advertiser_context["naming_preferences"] = naming_preferences
+        if preserve_source_urls:
+            advertiser_context["destination_url_policy"] = "source_passthrough"
         messages = [
             {"role": "system", "content": self._instructions},
             {
@@ -289,7 +297,8 @@ class DestinationService:
         try:
             results = (
                 parse_mephisto_results(content, advertiser=advertiser, cap=cap,
-                                       cap_mode=cap_mode, preferences=naming_preferences)
+                                       cap_mode=cap_mode, preferences=naming_preferences,
+                                       source_urls=extract_source_urls(source_body) if preserve_source_urls else None)
                 if naming_preferences is not None
                 else parse_model_results(content, server_namings=server_namings)
             )
@@ -347,7 +356,7 @@ class DestinationService:
                     )
                 validated_results.append(DestinationResultItem(
                     naming=item.naming,
-                    url=validate_destination_url(
+                    url=item.url if preserve_source_urls else validate_destination_url(
                         source_url=source_url,
                         result_url=item.url,
                         external_id_policy=external_id_policy,

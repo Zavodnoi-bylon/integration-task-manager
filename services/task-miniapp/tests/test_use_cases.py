@@ -262,6 +262,7 @@ class UseCaseTests(unittest.IsolatedAsyncioTestCase):
         await workflow.create_ticket(command)
         self.assertEqual(advertisers.keys, [("mephisto", "catalog-key")])
         self.assertEqual(formatter.requests[0].suffix, "catalog-suffix")
+        self.assertFalse(formatter.requests[0].new_advertiser)
         aggregate = uow.aggregates[0]
         self.assertEqual(aggregate.formatted_ticket, "model-formatted")
         self.assertEqual(
@@ -317,6 +318,7 @@ class UseCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(advertisers.keys, [])
         self.assertEqual(formatter.requests[0].advertiser_name, "New advertiser")
         self.assertIsNone(formatter.requests[0].suffix)
+        self.assertTrue(formatter.requests[0].new_advertiser)
         self.assertEqual(
             uow.aggregates[0].source_public_message,
             "Advertiser: New advertiser\nCap: 30 monthly\n\nOriginal",

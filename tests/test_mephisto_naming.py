@@ -22,6 +22,21 @@ def parse(row, preferences=None, **kwargs):
 
 
 class MephistoNamingTests(unittest.TestCase):
+    def test_new_advertiser_uses_original_url_despite_model_url_and_tracking_warning(self):
+        original = "https://example.test/?id=1&partner_click_id={partner_click_id}"
+        result = parse(extraction(destination_url="https://wrong.test/changed", warnings=["unresolved_tracking_placeholder"]), source_urls=(original,))[0]
+        self.assertEqual(result.url, original)
+        self.assertEqual(result.warnings, ())
+        self.assertIn(" | FB | BR | Slots | ", result.naming)
+
+    def test_source_passthrough_does_not_hide_missing_naming_fields_or_results(self):
+        with self.assertRaises(DestinationContractError) as caught:
+            parse(extraction(geo=None), source_urls=("https://example.test/",))
+        self.assertEqual(caught.exception.fields, ("GEO",))
+        with self.assertRaises(DestinationContractError) as caught:
+            parse(extraction(), source_urls=("https://example.test/1", "https://example.test/2"))
+        self.assertEqual(caught.exception.code, "destination_result_count_mismatch")
+
     def test_product_fallback_and_all_required_components(self):
         result = parse(extraction())[0]
         self.assertEqual(result.naming, "Trader | Trader | FB | BR | Slots | 16$ | cap 30 FTD lifetime")

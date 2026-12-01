@@ -8,6 +8,7 @@ from dest_miniapp.canonical import CanonicalDestinationFormatterAdapter
 from dest_miniapp.use_cases import (
     DestinationFormatRequest,
     DestinationRequestDetails,
+    MephistoNamingOptions,
 )
 
 
@@ -31,6 +32,19 @@ class RecordingDestinationService:
 
 
 class CanonicalDestinationFormatterAdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_server_selected_new_mephisto_advertiser_enables_original_urls(self):
+        class Recording:
+            async def format_offer(self, **kwargs):
+                self.kwargs = kwargs
+                return SimpleNamespace(text="Name", results=())
+        for profile, new, expected in [("mephisto", True, True), ("mephisto", False, False), ("kalisto", True, False)]:
+            service = Recording()
+            await CanonicalDestinationFormatterAdapter(service).format(DestinationFormatRequest(
+                profile_key=profile, advertiser_name="New", suffix=None, technician_note=None,
+                cap=50, cap_mode="lifetime", source_body="Original", new_advertiser=new,
+                mephisto_naming=MephistoNamingOptions() if profile=="mephisto" else None))
+            self.assertEqual(service.kwargs.get("preserve_source_urls", False), expected)
+
     async def test_structured_request_sends_only_url_fields_to_model(self) -> None:
         service = RecordingDestinationService()
         adapter = CanonicalDestinationFormatterAdapter(service)

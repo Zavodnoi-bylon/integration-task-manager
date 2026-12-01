@@ -1123,5 +1123,39 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["processing_status"], "validated")
 
 
+    async def test_mephisto_new_advertiser_keeps_original_placeholder_url(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        import httpx
+        from app.services.destination_service import DestinationService
+        from dest_miniapp.canonical import CanonicalDestinationFormatterAdapter
+        async with self.db.pool.connection() as connection:
+            for telegram_id, name, role in [(100,"Client","client"),(200,"Tech","technician")]:
+                await connection.execute("SELECT ticketing.register_member(%s,%s,NULL,%s,%s,now())",("mephisto",telegram_id,name,role))
+        original="https://example.test/click?offer_id=1&partner_click_id={partner_click_id}"
+        calls=[]
+        def respond(request):
+            calls.append(request)
+            return httpx.Response(200,json={"choices":[{"finish_reason":"stop","message":{"content":json.dumps({"results":[{
+                "product":"Example","source":None,"geo":"IN","approach":None,"rate_value":"15","currency":"$","landing_name":None,
+                "destination_url":"https://wrong.test/changed","warnings":["unresolved_tracking_placeholder"]}]})}}]})
+        with tempfile.TemporaryDirectory() as directory:
+            prompt=Path(directory)/'prompt.md';prompt.write_text('Test',encoding='utf-8')
+            formatter=CanonicalDestinationFormatterAdapter(DestinationService(api_key='test',model='test',prompt_path=str(prompt),transport=httpx.MockTransport(respond)))
+            workflow=TicketWorkflow(PostgresTicketMutationUow(self.db,technical_actor_telegram_id=200),advertisers=Catalog(),destination_formatter=formatter,idempotency_reservations=PostgresIdempotencyReservations(self.db))
+            command=CreateTicketCommand(profile_key='mephisto',actor=Actor(100,'Client','client'),idempotency_key=UUID('16161616-1616-4616-8616-161616161616'),ticket_type='destination',
+                body='Example IN CPA 15$\n'+original,advertiser=NewAdvertiser('new','New Trader'),cap=50,cap_mode='lifetime',important_comment='Test registration first')
+            created=await workflow.create_ticket(command)
+            self.assertTrue((await workflow.create_ticket(command)).replayed)
+        self.assertEqual(len(calls),1)
+        gateway=PostgresMiniAppGateway(self.db,profile_key='mephisto',profile_name='Mephisto',advertiser_catalog=EmptyCatalog(),postback_service=EmptyPostbacks())
+        detail=await gateway.get_ticket_view(profile_key='mephisto',actor=Actor(200,'Tech','technician'),ticket_id=created.ticket_id)
+        self.assertEqual(detail.destination_results[0].url,original)
+        self.assertEqual(detail.destination_results[0].naming,'New Trader | Example | FB | IN | Slots | 15$ | cap 50 FTD lifetime')
+        self.assertTrue(detail.new_advertiser)
+        self.assertEqual(detail.important_comment,'Test registration first')
+
+
 if __name__ == "__main__":
     unittest.main()
