@@ -1,6 +1,6 @@
 # Проверенное состояние — 1 декабря 2026
 
-## Черновики форм Destination — реализовано и проверено, 1 декабря
+## Черновики форм Destination — production, 1 декабря
 
 Checkpoint до изменений: `3fe44cf`. Общий flow Mini App Kalisto/Mephisto:
 при выходе форма сохраняется отдельным приватным черновиком и очищается;
@@ -11,10 +11,19 @@ Checkpoint до изменений: `3fe44cf`. Общий flow Mini App Kalisto/
 CAS и существующий атомарный submit сохранены; OR/AIO при autosave не вызываются.
 
 Миграция 0024 проверена на восстановленном production dump схемы 0023:
-существующие черновики до/после совпадают. 185 Mini App unit/API, 52 PostgreSQL
-tests (две независимые HTTP-сессии одного аккаунта в обоих профилях), 55 Node,
-78 Chrome checks на 320/390/1280 px прошли. Production на момент этого коммита
-ещё работает на `2b59d4b`; публикация фиксируется отдельной записью после проверки.
+существующие черновики до/после совпадают. 185 Mini App unit/API и 2 дополнительных
+schema tests, 52 PostgreSQL tests (две независимые HTTP-сессии одного аккаунта
+в обоих профилях), 55 Node, 90 Chrome checks на 320/390/1280 px прошли.
+
+Итоговый code `4f3f2c6`, image `dest-bot-miniapp:20261201-form-drafts-4f3f2c6`,
+source `/home/teamactivity/integration-task-manager/releases/20261201Tform-drafts-4f3f2c6`.
+Согласован лимит метки ленда 512 с существующим полем. После конфликта новые правки
+сохраняются только локально; blocked queue не повторяет запись автоматически.
+Все четыре Mini App healthy/restarts=0; остальные 11 контейнеров, profile env,
+admission/membership сохранены. Runtime и оба source alias указывают на общий релиз.
+Live read-only FAQ/catalog/draft API и buyer denial проверены; production-тикеты,
+сессии пользователей и сообщения проверками не создавались. БД schema 0024.
+Backup и receipt: `/home/teamactivity/maintenance/form-drafts-4f3f2c6/verified.json`.
 Карта файлов, контракты, recovery/rollback ограничения: `DESTINATION_FORM_DRAFTS.md`.
 
 ## CAP Lifetime по умолчанию — production, 1 декабря
