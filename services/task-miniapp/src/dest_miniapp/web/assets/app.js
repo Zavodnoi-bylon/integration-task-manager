@@ -1084,7 +1084,7 @@
       $$("input[name='draft-ticket-type']").forEach((input) => {
         input.checked = input.value === draft.ticket_type;
       });
-      setCapMode("draft-cap-mode", draft.cap_mode || (draft.cap === "uncap" ? "unlim" : null));
+      setCapMode("draft-cap-mode", draft.cap_mode || (draft.cap === "uncap" ? "unlim" : "lifetime"));
       $("#draft-cap").value = typeof draft.cap === "number" ? String(draft.cap) : "";
       syncCapInput("#draft-cap", "draft-cap-mode");
       $("#draft-advertiser-search").value = "";
