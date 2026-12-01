@@ -36,6 +36,8 @@ from .dto import (
     DestinationDraftSubmitInput,
     DraftMutationResponse,
     DraftSaveInput,
+    FormDraftSaveInput,
+    DraftFormUpdateInput,
     DraftSubmitInput,
     EmptyInput,
     HelpContent,
@@ -186,7 +188,7 @@ def create_app(
 
     @app.exception_handler(DraftConflict)
     async def draft_conflict_handler(_request: Request, _exc: DraftConflict):
-        return _error_response(409, "Черновик изменён на другом устройстве. Ваш текст остался в форме. Загрузите актуальную версию перед сохранением или отправкой.", code="draft_conflict")
+        return _error_response(409, "Черновик изменён на другом устройстве. Ваш текст остался в форме. Загрузите актуальную версию перед сохранением или отправкой.", code="draft_conflict", **({"draft_id": _exc.draft_id} if getattr(_exc, "draft_id", None) is not None else {}))
 
     @app.exception_handler(TicketDeletionBusy)
     async def deletion_busy_handler(_request: Request, _exc: TicketDeletionBusy):
@@ -480,6 +482,20 @@ def create_app(
         )
         return _validate_output(TypeAdapter(list[str]), result)
 
+    @app.post("/api/drafts/form")
+    async def save_form_draft(
+        payload: FormDraftSaveInput,
+        auth: Authenticated = Depends(authenticated),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        _require_csrf(auth, csrf_token)
+        if auth.actor.is_buyer(settings.profile_key):
+            raise AccessDenied("buyers cannot create Destination drafts")
+        result = await gateway.save_form_draft(
+            profile_key=settings.profile_key, actor=auth.actor, payload=payload,
+        )
+        return _validate_output(TicketDraftDetail, result)
+
     @app.get("/api/drafts/{draft_id}")
     async def draft(
         draft_id: int, auth: Authenticated = Depends(authenticated)
@@ -490,6 +506,22 @@ def create_app(
             profile_key=settings.profile_key,
             actor=auth.actor,
             draft_id=draft_id,
+        )
+        return _validate_output(TicketDraftDetail, result)
+
+    @app.post("/api/drafts/{draft_id}/form")
+    async def update_draft_form(
+        draft_id: int, payload: DraftFormUpdateInput,
+        auth: Authenticated = Depends(authenticated),
+        csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ):
+        if draft_id <= 0:
+            raise ResourceNotFound
+        _require_csrf(auth, csrf_token)
+        _require_draft_version(payload)
+        result = await gateway.update_draft_form(
+            profile_key=settings.profile_key, actor=auth.actor,
+            draft_id=draft_id, payload=payload,
         )
         return _validate_output(TicketDraftDetail, result)
 
@@ -556,6 +588,7 @@ def create_app(
         if current.status != "submitted" and current.version != payload.expected_version:
             raise DraftConflict
         save_payload = DraftSaveInput(
+            form_state=payload.form_state if isinstance(payload, DestinationDraftSubmitInput) else None,
             expected_version=payload.expected_version,
             type=payload.type,
             mephisto_naming=(payload.mephisto_naming.model_dump() if isinstance(payload, DestinationDraftSubmitInput) and payload.mephisto_naming is not None else None),
@@ -1016,6 +1049,9 @@ def _require_positive_ticket_id(ticket_id: int) -> None:
 
 
 def _validate_draft_shape(profile_key: str, payload: DraftSaveInput) -> None:
+    if not payload.body.strip() and not (payload.type == "destination" and
+            (payload.form_state is not None or (profile_key == "kalisto" and payload.details is not None))):
+        raise HTTPException(status_code=422, detail="draft body is required")
     if payload.mephisto_naming is not None and (profile_key != "mephisto" or payload.type != "destination"):
         raise HTTPException(status_code=422, detail="Mephisto naming requires a Mephisto Destination")
     if payload.type is None:

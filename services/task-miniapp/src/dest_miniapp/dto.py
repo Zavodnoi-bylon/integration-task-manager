@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from uuid import UUID
 from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
@@ -270,6 +271,47 @@ class DestinationTicketCreate(StrictInput):
     mephisto_naming: MephistoNamingInput | None = None
 
 
+class DraftLanding(StrictInput):
+    label: str = Field(default="", max_length=256)
+    url: str = Field(default="", max_length=16_384)
+
+
+class DestinationFormState(StrictInput):
+    """Unfinished form values; validation for submission remains separate."""
+
+    body: str = Field(default="", max_length=16_384)
+    client_comment: str = Field(default="", max_length=16_384)
+    advertiser: str = Field(default="", max_length=128)
+    advertiser_search: str = Field(default="", max_length=128)
+    new_advertiser: str = Field(default="", max_length=256)
+    cap: str = Field(default="", max_length=64)
+    cap_mode: CapMode = "lifetime"
+    important_comment: str = Field(default="", max_length=2_000)
+    offer: str = Field(default="", max_length=256)
+    platform: str = Field(default="", max_length=128)
+    geo: str = Field(default="", max_length=128)
+    approach: str = Field(default="", max_length=256)
+    rate: str = Field(default="", max_length=64)
+    currency: str = Field(default="", max_length=32)
+    naming: str = Field(default="", max_length=512)
+    naming_manual: StrictBool = False
+    landings: list[DraftLanding] = Field(default_factory=list, max_length=20)
+    clickid: str = Field(default="", max_length=16_384)
+    additional: str = Field(default="", max_length=16_384)
+    source_choice: Literal["FB", "ASO", "custom"] = "FB"
+    source_custom: str = Field(default="", max_length=64)
+    source_override: StrictBool = False
+    approach_choice: Literal["Slots", "Crash", "custom"] = "Slots"
+    approach_custom: str = Field(default="", max_length=128)
+    approach_override: StrictBool = False
+
+
+class FormDraftSaveInput(StrictInput):
+    form_id: UUID
+    expected_version: StrictInt = Field(ge=0)
+    form_state: DestinationFormState
+
+
 class TicketDraftSummary(StrictOutput):
     draft_id: int = Field(gt=0)
     source_preview: str = Field(min_length=1, max_length=512)
@@ -281,8 +323,10 @@ class TicketDraftSummary(StrictOutput):
 class TicketDraftDetail(TicketDraftSummary):
     version: int = Field(default=1, ge=1)
     status: Literal["draft", "submitted"] = "draft"
-    source_body: str = Field(min_length=1, max_length=16_384)
-    edited_body: str = Field(min_length=1, max_length=16_384)
+    source_body: str = Field(max_length=16_384)
+    edited_body: str = Field(max_length=16_384)
+    form_id: UUID | None = None
+    form_state: DestinationFormState | None = None
     advertiser_kind: Literal["catalog", "new"] | None = None
     advertiser_key: str | None = Field(default=None, max_length=128)
     advertiser_name: str | None = Field(default=None, max_length=256)
@@ -299,12 +343,17 @@ class DraftVersionInput(StrictInput):
     expected_version: StrictInt | None = Field(default=None, ge=1)
 
 
+class DraftFormUpdateInput(DraftVersionInput):
+    form_state: DestinationFormState
+
+
 class DraftSaveInput(DraftVersionInput):
     type: Literal["general", "destination"] | None = None
     advertiser: AdvertiserInput | None = None
     cap: CapValue | None = None
     cap_mode: CapMode | None = None
-    body: str = Field(min_length=1, max_length=16_384)
+    body: str = Field(max_length=16_384)
+    form_state: DestinationFormState | None = None
     client_comment: str = Field(default="", max_length=16_384)
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDraftDetails | None = None
@@ -322,7 +371,8 @@ class DestinationDraftSubmitInput(DraftVersionInput):
     advertiser: AdvertiserInput
     cap: CapValue
     cap_mode: CapMode
-    body: str = Field(min_length=1, max_length=16_384)
+    body: str = Field(default="", max_length=16_384)
+    form_state: DestinationFormState | None = None
     client_comment: str = Field(default="", max_length=16_384)
     important_comment: str = Field(default="", max_length=2_000)
     details: KalistoDestinationDetails | None = None

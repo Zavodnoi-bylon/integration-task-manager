@@ -16,6 +16,8 @@ from .dto import (
     StaffTicketDetail,
     TicketSummary,
     DraftSaveInput,
+    FormDraftSaveInput,
+    DraftFormUpdateInput,
     TicketDraftDetail,
     TicketDraftSummary,
 )
@@ -673,6 +675,91 @@ class PostgresMiniAppGateway:
             ).fetchall()
         return [row["important_comment"] for row in rows]
 
+    async def save_form_draft(
+        self, *, profile_key: str, actor: Actor, payload: FormDraftSaveInput
+    ) -> TicketDraftDetail:
+        self._profile(profile_key)
+        values = payload.form_state.model_dump(mode="json")
+        async with self._database.pool.connection() as connection:
+            async with connection.transaction():
+                # Serialise retries of the first autosave without overwriting an
+                # existing draft (including a submitted/cancelled one).
+                await connection.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    (f"form-draft:{profile_key}:{actor.telegram_user_id}:{payload.form_id}",),
+                )
+                row = await (await connection.execute(
+                    _DRAFT_SQL + " WHERE d.profile_key=%s AND u.telegram_user_id=%s AND d.form_id=%s FOR UPDATE OF d",
+                    (profile_key, actor.telegram_user_id, payload.form_id),
+                )).fetchone()
+                if row is not None:
+                    if row["status"] != "draft":
+                        raise ResourceNotFound
+                    # A lost response can be retried without incrementing the
+                    # version. Different content always needs the latest CAS.
+                    if row["form_state"] == values:
+                        return _draft_detail(row)
+                    if row["version"] != payload.expected_version:
+                        conflict = DraftConflict()
+                        conflict.draft_id = row["draft_id"]
+                        raise conflict
+                    await connection.execute(
+                        "UPDATE ticketing.ticket_drafts SET form_state=%s,edited_body=%s,updated_at=now() WHERE draft_id=%s",
+                        (Jsonb(values), payload.form_state.body, row["draft_id"]),
+                    )
+                    draft_id = row["draft_id"]
+                else:
+                    if payload.expected_version != 0:
+                        raise ResourceNotFound
+                    inserted = await (await connection.execute(
+                        """INSERT INTO ticketing.ticket_drafts
+                            (profile_key,author_user_id,form_id,form_state,
+                             source_body,edited_body,ticket_type,created_at,updated_at)
+                        SELECT %s,u.user_id,%s,%s,'',%s,'destination',now(),now()
+                        FROM ticketing.telegram_users u
+                        JOIN ticketing.memberships m USING(user_id)
+                        WHERE u.telegram_user_id=%s AND m.profile_key=%s AND m.active
+                        RETURNING draft_id""",
+                        (profile_key, payload.form_id, Jsonb(values), payload.form_state.body,
+                         actor.telegram_user_id, profile_key),
+                    )).fetchone()
+                    if inserted is None:
+                        raise AccessDenied
+                    draft_id = inserted["draft_id"]
+                saved = await (await connection.execute(
+                    _DRAFT_SQL + " WHERE d.draft_id=%s", (draft_id,),
+                )).fetchone()
+                return _draft_detail(saved)
+
+    async def update_draft_form(
+        self, *, profile_key: str, actor: Actor, draft_id: int,
+        payload: DraftFormUpdateInput,
+    ) -> TicketDraftDetail:
+        self._profile(profile_key)
+        values = payload.form_state.model_dump(mode="json")
+        async with self._database.pool.connection() as connection:
+            async with connection.transaction():
+                row = await (await connection.execute(
+                    _DRAFT_SQL + " WHERE d.profile_key=%s AND u.telegram_user_id=%s AND d.draft_id=%s AND d.status='draft' FOR UPDATE OF d",
+                    (profile_key, actor.telegram_user_id, draft_id),
+                )).fetchone()
+                if row is None:
+                    raise ResourceNotFound
+                if row["form_state"] == values:
+                    return _draft_detail(row)
+                if payload.expected_version is None or row["version"] != payload.expected_version:
+                    raise DraftConflict
+                await connection.execute(
+                    """UPDATE ticketing.ticket_drafts SET form_state=%s,
+                        edited_body=%s,ticket_type='destination',updated_at=now()
+                        WHERE draft_id=%s""",
+                    (Jsonb(values), payload.form_state.body, draft_id),
+                )
+                saved = await (await connection.execute(
+                    _DRAFT_SQL + " WHERE d.draft_id=%s", (draft_id,),
+                )).fetchone()
+                return _draft_detail(saved)
+
     async def save_draft(
         self,
         *,
@@ -723,6 +810,7 @@ class PostgresMiniAppGateway:
                             offer_name=%s,platform=%s,approach=%s,geo=%s,rate=%s,currency=%s,
                             landing_url=%s,clickid_subid=%s,additional=%s,
                             important_comment=%s,mephisto_naming=%s,
+                            form_state=CASE WHEN %s='general' THEN NULL ELSE COALESCE(%s,d.form_state) END,
                             updated_at=now()
                         FROM ticketing.telegram_users u
                         WHERE d.author_user_id=u.user_id AND d.profile_key=%s
@@ -752,6 +840,8 @@ class PostgresMiniAppGateway:
                             details.additional if details else "",
                             important_comment,
                             Jsonb(payload.mephisto_naming.model_dump() if payload.type == "destination" and payload.mephisto_naming is not None else {}),
+                            payload.type,
+                            Jsonb(payload.form_state.model_dump(mode="json")) if payload.form_state is not None else None,
                             profile_key,
                             draft_id,
                             actor.telegram_user_id,
@@ -874,7 +964,7 @@ SELECT d.draft_id,d.profile_key,d.source_body,d.client_comment,d.edited_body,
        d.cap_unlimited,d.cap_mode,d.ticket_type,d.naming,d.offer_name,d.platform,
        d.approach,d.geo,d.rate,d.currency,
        d.landing_url,d.clickid_subid,d.additional,d.important_comment,d.mephisto_naming,
-       d.forward_origin_name,d.created_at,d.updated_at,d.version,d.status
+       d.forward_origin_name,d.created_at,d.updated_at,d.version,d.status,d.form_id,d.form_state
 FROM ticketing.ticket_drafts d
 JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
 """
@@ -922,8 +1012,12 @@ def _message(row: dict[str, Any], *, internal: bool):
 def _draft_summary(row: dict[str, Any]) -> TicketDraftSummary:
     return TicketDraftSummary(
         draft_id=row["draft_id"],
-        source_preview=row["edited_body"][:512],
-        client_comment=row["client_comment"],
+        source_preview=((row.get("form_state") or {}).get("naming")
+                        or row["edited_body"]
+                        or (row.get("form_state") or {}).get("offer")
+                        or (row.get("form_state") or {}).get("new_advertiser")
+                        or "Destination — незавершённая форма")[:512],
+        client_comment=(row.get("form_state") or {}).get("client_comment", row["client_comment"]),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -955,6 +1049,8 @@ def _draft_detail(row: dict[str, Any]) -> TicketDraftDetail:
         **_draft_summary(row).model_dump(),
         source_body=row["source_body"],
         edited_body=row["edited_body"],
+        form_id=row.get("form_id"),
+        form_state=row.get("form_state"),
         advertiser_kind=row["advertiser_kind"],
         advertiser_key=row["advertiser_key"],
         advertiser_name=row["advertiser_name"],

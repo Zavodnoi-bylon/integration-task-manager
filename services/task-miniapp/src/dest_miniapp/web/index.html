@@ -7,6 +7,7 @@
   <title>Ticket Manager</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/assets/form-drafts.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -71,11 +72,12 @@
             <div class="section-head">
               <div>
                 <h2>Черновики</h2>
-                <p>Пересланные сообщения, которые ещё не переданы в работу.</p>
+                <p>Сохранённые формы и пересланные сообщения.</p>
               </div>
               <span class="draft-count" id="draft-count"></span>
             </div>
             <div class="draft-list" id="draft-list"></div>
+            <div class="draft-list" id="draft-recovery-list"></div>
           </section>
           <form class="panel form-stack" id="create-form">
             <div class="type-switch">
@@ -155,6 +157,7 @@
               <textarea id="ticket-body" maxlength="16384" rows="7" placeholder="Что нужно сделать?" required></textarea>
             </div>
             <p class="form-submit-error hidden" id="create-submit-error" role="alert"></p>
+            <small id="create-draft-status" aria-live="polite"></small>
             <button class="primary-button" type="submit">Создать тикет</button>
           </form>
         </div>
@@ -353,6 +356,7 @@
         </div>
       </div>
       <p class="form-submit-error hidden" id="draft-submit-error" role="alert"></p>
+      <small id="draft-autosave-status" aria-live="polite"></small>
       <section class="form-submit-error hidden" id="draft-conflict" role="alert">
         <p id="draft-conflict-message"></p>
         <button class="secondary-button" type="button" id="draft-reload">Загрузить актуальную версию</button>

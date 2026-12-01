@@ -24,7 +24,7 @@ class BuyerApiTests(unittest.TestCase):
                  '/api/analytics/compact/summary?from=2026-11-01&to=2026-11-21']
         for path in paths:
             self.assertEqual(client.get(path).status_code, 403, path)
-        for path in ('/api/analytics/handoff','/api/advertisers/refresh','/api/drafts/7/submit','/api/drafts/7/save'):
+        for path in ('/api/analytics/handoff','/api/advertisers/refresh','/api/drafts/7/submit','/api/drafts/7/save','/api/drafts/form','/api/drafts/7/form'):
             self.assertEqual(client.post(path,json={},headers={'X-CSRF-Token':csrf}).status_code,403,path)
         self.assertEqual(client.delete('/api/drafts/7',headers={'X-CSRF-Token':csrf}).status_code,403)
         self.assertEqual(client.get('/api/tickets?scope=team').status_code,403)

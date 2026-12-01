@@ -47,6 +47,10 @@
   let advertiserCatalogCache = null;
   let advertiserCatalogExpires = 0;
   let advertiserCatalogPending = null;
+  const formSaves = { create: null, draft: null };
+  let createExitPending = null;
+  let draftExitPending = null;
+  let createSubmitting = false;
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -63,6 +67,7 @@
       renderIdentity();
       await loadImportantComments();
       showWorkspace();
+      await recoverFormDrafts();
       await loadTickets();
       const linkedTicket = new URLSearchParams(window.location.search).get("ticket_id");
       if (/^[1-9][0-9]*$/.test(linkedTicket || "")) await openTicket(linkedTicket);
@@ -104,12 +109,14 @@
         await authenticate();
         state.me = await api("/api/me", { timeoutMs: 10000 });
         renderIdentity();
-        if (currentDraftId && state.currentDraft?.draft_id === currentDraftId && !draftMutationPending) {
+        if (currentDraftId && state.currentDraft?.draft_id === currentDraftId && !draftMutationPending && !draftConflict) {
           try {
+            await formSaves.draft?.flush();
             const latest = await api(`/api/drafts/${currentDraftId}`, { timeoutMs: 10000 });
             if (state.currentDraft?.draft_id === currentDraftId && !draftMutationPending && latest.version > state.currentDraft.version) showDraftConflict();
           } catch (error) {
-            if (error.status === 404 && state.currentDraft?.draft_id === currentDraftId) showDraftConflict(true);
+            if (error.code === "draft_conflict" && state.currentDraft?.draft_id === currentDraftId) showDraftConflict();
+            else if (error.status === 404 && state.currentDraft?.draft_id === currentDraftId) showDraftConflict(true);
             else throw error;
           }
         }
@@ -135,12 +142,20 @@
       });
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") resumeNeeded = true;
+      if (document.visibilityState === "hidden") {
+        resumeNeeded = true;
+        leaveCreation(() => {}).catch(() => {});
+        if ($("#draft-dialog").open && !draftMutationPending) closeDraft();
+      }
       else if (resumeNeeded) resumeWorkspace();
     });
     window.addEventListener?.("blur", () => { resumeNeeded = true; });
     window.addEventListener?.("focus", () => { if (resumeNeeded) resumeWorkspace(); });
     window.addEventListener?.("pageshow", (event) => { if (event.persisted) resumeWorkspace(); });
+    window.addEventListener?.("pagehide", () => {
+      watchDestinationForm("create"); watchDestinationForm("draft");
+      for (const save of Object.values(formSaves)) save?.flush().catch(() => {});
+    });
     $("#retry-button").addEventListener("click", () => location.reload());
     $("#back-button").addEventListener("click", goBack);
     tg?.BackButton?.onClick(goBack);
@@ -202,8 +217,17 @@
       state.ticketPage += 1;
       loadTickets();
     });
-    $$("input[name='ticket-type']").forEach((input) => input.addEventListener("change", toggleCreateType));
-    $$("input[name='draft-ticket-type']").forEach((input) => input.addEventListener("change", toggleDraftType));
+    $$("input[name='ticket-type']").forEach((input) => input.addEventListener("change", () => {
+      if (input.value === "general" && formSaves.create) leaveCreation(toggleCreateType);
+      else toggleCreateType();
+    }));
+    $$("input[name='draft-ticket-type']").forEach((input) => input.addEventListener("change", async () => {
+      if (input.value === "general" && formSaves.draft) {
+        try { await formSaves.draft.detach(); formSaves.draft = null; }
+        catch (error) { $("input[name='draft-ticket-type'][value='destination']").checked = true; toast(error.message); }
+      }
+      toggleDraftType();
+    }));
     $("#advertiser-select").addEventListener("change", () => {
       $("#new-advertiser").classList.toggle("hidden", $("#advertiser-select").value !== "__new__");
       syncAutoNaming("create");
@@ -249,11 +273,15 @@
     $("#draft-naming-reset").addEventListener("click", () => resetAutoNaming("draft"));
     $("#draft-save").addEventListener("click", saveCurrentDraft);
     $("#draft-reload").addEventListener("click", () => {
-      if (state.currentDraft && window.confirm("Загрузить актуальную версию? Данные в форме будут заменены. Скопируйте нужные изменения перед загрузкой.")) openDraft(state.currentDraft.draft_id);
+      if (state.currentDraft && window.confirm("Загрузить актуальную версию? Данные в форме будут заменены. Скопируйте нужные изменения перед загрузкой.")) {
+        const id = state.currentDraft.draft_id;
+        (async () => { await formSaves.draft?.discard(); formSaves.draft = null; await closeDraft({skipSave: true}); await openDraft(id); })();
+      }
     });
     $("#draft-submit").addEventListener("click", submitCurrentDraft);
     $("#draft-delete").addEventListener("click", deleteCurrentDraft);
     $("#draft-close").addEventListener("click", closeDraft);
+    $("#draft-dialog").addEventListener("cancel", (event) => { event.preventDefault(); closeDraft(); });
     $("#important-comment-history").addEventListener("change", (event) => useImportantComment(event, "#important-comment"));
     $("#draft-important-comment-history").addEventListener("change", (event) => useImportantComment(event, "#draft-important-comment"));
     $("#draft-form").addEventListener("input", clearFieldError);
@@ -274,6 +302,10 @@
       }
       const form = $(context === "draft" ? "#draft-form" : "#create-form");
       for (const name of ["input", "change"]) form.addEventListener(name, () => showSubmitError(context, ""));
+      for (const name of ["input", "change"]) form.addEventListener(name, () => watchDestinationForm(context));
+      form.addEventListener("click", (event) => {
+        if (event.target.closest?.(".landing-add, [data-landing-remove], #destination-naming-reset, #draft-naming-reset")) watchDestinationForm(context);
+      });
     }
   }
 
@@ -343,6 +375,7 @@
   }
 
   function navigate(page) {
+    if (page !== "create" && needsCreateSave()) return leaveCreation(() => navigate(page));
     if ((page === "tools" && state.me.capabilities.tools === false) ||
         (page === "summary" && !state.me.capabilities.analytics_compact)) return;
     const returningToList = state.page === "detail" && page === "tickets";
@@ -381,6 +414,7 @@
   }
 
   function goBack() {
+    if ($("#draft-dialog")?.open) { closeDraft(); return; }
     if ($("#ticket-delete-dialog")?.open) {
       $("#ticket-delete-dialog").close("cancel");
       return;
@@ -607,6 +641,7 @@
   }
 
   async function openTicket(ticketId, { preserveComposer = false } = {}) {
+    if (needsCreateSave()) return leaveCreation(() => openTicket(ticketId, { preserveComposer }));
     const request = ++navigationRequest;
     const sourceListScrollTop = state.page === "tickets" ? Math.max(0, window.scrollY || 0) : null;
     try {
@@ -838,18 +873,30 @@
     }
     const button = event.submitter;
     button.disabled = true;
+    createSubmitting = true;
+    event.target.inert = true;
     try {
-      const result = await api("/api/tickets", { method: "POST", body: payload });
-      event.target.reset();
-      if (isKalisto()) renderLandingRows("destination-", [{ label: "", url: "" }]);
-      state.namingManual.create = false;
-      state.mephistoNamingManual.create = { source: false, approach: false };
-      syncCapInput("#cap-input", "cap-mode");
-      toggleCreateType();
+      let result;
+      if (type === "destination") {
+        watchDestinationForm("create", true);
+        await formSaves.create.flush();
+        payload.expected_version = formSaves.create.entry.version;
+        payload.form_state = captureDestinationForm("create");
+        result = await api(`/api/drafts/${formSaves.create.entry.draft_id}/submit`, { method: "POST", body: payload });
+        await formSaves.create.discard();
+        formSaves.create = null;
+      } else result = await api("/api/tickets", { method: "POST", body: payload });
+      resetCreateForm();
       toast(`Тикет #${publicTicketNumber(result)} создан`);
       await openTicket(result.ticket_id);
-    } catch (error) { showSubmitError("create", error.message); toast(error.message); }
-    finally { button.disabled = false; }
+    } catch (error) {
+      if (formSaves.create && Number.isInteger(error.draftVersion)) {
+        formSaves.create.entry.version = error.draftVersion;
+        formSaves.create.persist().catch(() => {});
+      }
+      showSubmitError("create", error.message); toast(error.message);
+    }
+    finally { createSubmitting = false; event.target.inert = false; button.disabled = false; }
   }
 
   function isKalisto() {
@@ -1071,10 +1118,181 @@
     }
   }
 
-  async function openDraft(draftId) {
+  function captureDestinationForm(context) {
+    const draft = context === "draft";
+    const prefix = draft ? "draft-" : "destination-";
+    const mephisto = draft ? "draft-mephisto" : "mephisto";
+    const value = selector => $(selector).value;
+    const result = {
+      body: value(draft ? "#draft-body" : "#ticket-body"),
+      client_comment: draft ? value("#draft-comment") : "",
+      advertiser: value(draft ? "#draft-advertiser-select" : "#advertiser-select"),
+      advertiser_search: value(draft ? "#draft-advertiser-search" : "#advertiser-search"),
+      new_advertiser: value(draft ? "#draft-new-advertiser" : "#new-advertiser"),
+      cap: value(draft ? "#draft-cap" : "#cap-input"),
+      cap_mode: $(`input[name='${draft ? "draft-cap-mode" : "cap-mode"}']:checked`)?.value || "lifetime",
+      important_comment: value(draft ? "#draft-important-comment" : "#important-comment"),
+      naming_manual: state.namingManual[context], landings: landingRowValues(prefix),
+    };
+    for (const field of ["offer", "platform", "geo", "approach", "rate", "currency", "naming", "clickid", "additional"]) result[field] = value(`#${prefix}${field}`);
+    for (const field of ["source", "approach"]) {
+      result[`${field}_choice`] = $(`input[name='${mephisto}-${field}-choice']:checked`)?.value || (field === "source" ? "FB" : "Slots");
+      result[`${field}_custom`] = value(`#${mephisto}-${field}-custom`);
+      result[`${field}_override`] = state.mephistoNamingManual[context][field];
+    }
+    return result;
+  }
+
+  function formHasData(form) {
+    return ["body", "client_comment", "advertiser", "new_advertiser", "cap", "important_comment", "offer", "platform", "geo", "approach", "rate", "currency", "naming", "clickid", "additional", "source_custom", "approach_custom"]
+      .some(key => Boolean(form[key]?.trim()))
+      || form.cap_mode !== "lifetime" || form.source_choice !== "FB" || form.approach_choice !== "Slots"
+      || form.source_override || form.approach_override || form.naming_manual
+      || form.landings.some(row => row.label.trim() || row.url.trim());
+  }
+
+  function formScope() {
+    const identity = state.sessionContext || state.me.session_context;
+    if (!identity) throw friendlyError(401, "Заново откройте Mini App из Telegram.");
+    return `${state.me.profile.key}:${identity}`;
+  }
+
+  function makeFormSave(context, entry = null) {
+    const scope = formScope();
+    const id = crypto.randomUUID();
+    entry ||= { key: `${scope}:${id}`, scope, form_id: context === "create" ? id : state.currentDraft.form_id,
+      draft_id: context === "draft" ? state.currentDraft.draft_id : null,
+      version: context === "draft" ? state.currentDraft.version : 0, latest: null, saved: null, inflight: null };
+    return new window.DestinationDrafts.FormAutosave({ entry,
+      store: window.DestinationDrafts.store, remove: window.DestinationDrafts.remove,
+      write: async (record, pending) => {
+        const path = record.form_id ? "/api/drafts/form" : `/api/drafts/${record.draft_id}/form`;
+        const draft = await api(path, { method: "POST", body: { ...pending, ...(record.form_id ? { form_id: record.form_id } : {}) }, timeoutMs: 10000, keepalive: true });
+        if (context === "draft" && state.currentDraft?.draft_id === draft.draft_id) state.currentDraft.version = draft.version;
+        return draft;
+      },
+      changed: (status, error) => {
+        const node = $(context === "create" ? "#create-draft-status" : "#draft-autosave-status");
+        if (node) node.textContent = ({saving: "Сохраняем черновик…", saved: "Черновик сохранён", error: "Не удалось сохранить. Данные остаются в форме.", "local-error": "Локальная копия недоступна. Сохраняем на сервере.", conflict: "Черновик изменён на другом устройстве. Данные остались в форме."})[status] || "";
+        if (status === "conflict" && context === "draft") showDraftConflict(error?.status === 404);
+      },
+    });
+  }
+
+  function watchDestinationForm(context, force = false) {
+    if (!state.me || state.me.capabilities.create_destination === false) return;
+    const draft = context === "draft";
+    if (draft && (!state.currentDraft || draftConflict || draftMutationPending)) return;
+    if (!draft && (state.page !== "create" || (createSubmitting && !force))) return;
+    if ($(`input[name='${draft ? "draft-ticket-type" : "ticket-type"}']:checked`)?.value !== "destination") return;
+    const snapshot = captureDestinationForm(context);
+    if (!formSaves[context] && !formHasData(snapshot)) return;
+    formSaves[context] ||= makeFormSave(context);
+    formSaves[context].update(snapshot);
+  }
+
+  function needsCreateSave() {
+    if (createSubmitting || state.page !== "create" || state.me?.capabilities.create_destination === false) return false;
+    return Boolean(formSaves.create) || ($("input[name='ticket-type']:checked")?.value === "destination" && formHasData(captureDestinationForm("create")));
+  }
+
+  function resetCreateForm() {
+    $("#create-form").reset();
+    renderLandingRows("destination-", [{ label: "", url: "" }]);
+    state.namingManual.create = false;
+    state.mephistoNamingManual.create = { source: false, approach: false };
+    $("#advertiser-select").value = "";
+    $("#destination-clickid").value = "";
+    $("#destination-additional").value = "";
+    $("#new-advertiser").classList.add("hidden");
+    $("#create-draft-status").textContent = "";
+    clearFormErrors($("#create-form")); showSubmitError("create", "");
+    toggleCreateType();
+  }
+
+  async function leaveCreation(next) {
+    if (!needsCreateSave()) return next();
+    if (createExitPending) return createExitPending;
+    const form = $("#create-form");
+    form.inert = true;
+    watchDestinationForm("create");
+    createExitPending = (async () => {
+      try {
+        await formSaves.create.detach();
+        formSaves.create = null;
+        resetCreateForm();
+        toast("Форма сохранена в черновиках");
+        await loadDrafts();
+        return next();
+      } catch (error) { showSubmitError("create", error.message || "Не удалось сохранить черновик. Данные остались в форме."); return false; }
+      finally { form.inert = false; createExitPending = null; }
+    })();
+    return createExitPending;
+  }
+
+  function restoreDestinationForm(context, form) {
+    const draft = context === "draft";
+    const prefix = draft ? "draft-" : "destination-";
+    const mephisto = draft ? "draft-mephisto" : "mephisto";
+    $(draft ? "#draft-body" : "#ticket-body").value = form.body;
+    if (draft) $("#draft-comment").value = form.client_comment;
+    const select = $(draft ? "#draft-advertiser-select" : "#advertiser-select");
+    if (form.advertiser && ![...select.options].some(option => option.value === form.advertiser)) select.add(new Option(form.advertiser, form.advertiser));
+    select.value = form.advertiser;
+    $(draft ? "#draft-advertiser-search" : "#advertiser-search").value = form.advertiser_search;
+    const newAdvertiser = $(draft ? "#draft-new-advertiser" : "#new-advertiser");
+    newAdvertiser.value = form.new_advertiser;
+    newAdvertiser.classList.toggle("hidden", form.advertiser !== "__new__");
+    $(draft ? "#draft-cap" : "#cap-input").value = form.cap;
+    setCapMode(draft ? "draft-cap-mode" : "cap-mode", form.cap_mode);
+    $(draft ? "#draft-important-comment" : "#important-comment").value = form.important_comment;
+    for (const field of ["offer", "platform", "geo", "approach", "rate", "currency", "naming", "clickid", "additional"]) $(`#${prefix}${field}`).value = form[field];
+    state.namingManual[context] = form.naming_manual;
+    renderLandingRows(prefix, form.landings.length ? form.landings : [{label: "", url: ""}]);
+    for (const field of ["source", "approach"]) {
+      $$(`input[name='${mephisto}-${field}-choice']`).forEach(radio => radio.checked = radio.value === form[`${field}_choice`]);
+      $(`#${mephisto}-${field}-custom`).value = form[`${field}_custom`];
+      state.mephistoNamingManual[context][field] = form[`${field}_override`];
+    }
+    syncMephistoNaming(context);
+    syncCapInput(draft ? "#draft-cap" : "#cap-input", draft ? "draft-cap-mode" : "cap-mode");
+    $(draft ? "#draft-naming-reset" : "#destination-naming-reset").classList.toggle("hidden", !form.naming_manual);
+  }
+
+  async function recoverFormDrafts() {
+    if (state.me?.capabilities.offer_drafts === false || !window.DestinationDrafts) return;
+    const list = $("#draft-recovery-list");
+    list.replaceChildren();
+    let entries;
+    try { entries = await window.DestinationDrafts.list(formScope()); } catch (_) { return; }
+    for (const entry of entries) {
+      if (Object.values(formSaves).some(save => save?.entry.key === entry.key)) continue;
+      const save = makeFormSave("recovery", entry);
+      try { await save.detach(); }
+      catch (error) {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "secondary-button";
+        button.textContent = "Несохранённая копия Destination — открыть";
+        button.addEventListener("click", async () => {
+          if (!entry.draft_id) {
+            try { await save.detach(); button.remove(); await loadDrafts(); }
+            catch (retryError) { toast(retryError.message || "Нет связи с сервером. Копия сохранена на этом устройстве."); }
+          } else await openDraft(entry.draft_id, entry);
+        });
+        list.append(button);
+      }
+    }
+  }
+
+  async function openDraft(draftId, localEntry = null) {
+    if (needsCreateSave()) return leaveCreation(() => openDraft(draftId, localEntry));
+    if ($("#draft-dialog").open && !(await closeDraft())) return;
     const request = ++draftRequest;
     try {
-      const draft = await api(`/api/drafts/${draftId}`);
+      const draft = await api(`/api/drafts/${draftId}`).catch(error => {
+        if (!localEntry) throw error;
+        return { draft_id: Number(draftId), version: localEntry.version, ticket_type: "destination", edited_body: "", form_id: localEntry.form_id };
+      });
       if (request !== draftRequest) return;
       state.currentDraft = draft;
       $("#draft-title").textContent = `Черновик #${draft.draft_id}`;
@@ -1123,22 +1341,67 @@
       $("#draft-conflict").classList.add("hidden");
       setDraftButtons(false);
       toggleDraftType();
+      const savedForm = localEntry?.latest || draft.form_state;
+      if (savedForm) {
+        $("input[name='draft-ticket-type'][value='destination']").checked = true;
+        toggleDraftType();
+        restoreDestinationForm("draft", savedForm);
+      }
+      if (draft.form_id) $("input[name='draft-ticket-type'][value='general']").disabled = true;
+      else $("input[name='draft-ticket-type'][value='general']").disabled = false;
+      if (localEntry) {
+        state.currentDraft.version = localEntry.version;
+        formSaves.draft = makeFormSave("draft", localEntry);
+        showDraftConflict();
+      } else if (savedForm) {
+        formSaves.draft = makeFormSave("draft");
+        formSaves.draft.entry.latest = savedForm;
+        formSaves.draft.entry.saved = savedForm;
+      }
       if (!$("#draft-dialog").open) $("#draft-dialog").showModal();
     } catch (error) { toast(error.message); }
   }
 
-  function closeDraft() {
+  async function closeDraft(options = {}) {
+    if (draftExitPending) return draftExitPending;
+    draftExitPending = performCloseDraft(options);
+    try { return await draftExitPending; } finally { draftExitPending = null; }
+  }
+
+  async function performCloseDraft({ skipSave = false } = {}) {
+    if (!skipSave && draftMutationPending) return false;
+    if (!skipSave && state.currentDraft && $("input[name='draft-ticket-type']:checked")?.value === "destination") {
+      if (draftConflict) {
+        try {
+          if (!formSaves.draft) return false;
+          await formSaves.draft.persist();
+          formSaves.draft.stopped = true;
+          formSaves.draft = null;
+          toast("Изменения сохранены локально. Копия доступна в черновиках на этом устройстве.");
+        } catch (_) { toast("Не удалось сохранить локальную копию. Скопируйте изменения перед выходом."); return false; }
+      }
+      $("#draft-form").inert = true;
+      try {
+        if (!draftConflict) watchDestinationForm("draft");
+        await formSaves.draft?.detach();
+        formSaves.draft = null;
+      } catch (error) { toast(error.message || "Не удалось сохранить. Данные остались в форме."); return false; }
+      finally { $("#draft-form").inert = false; }
+    }
     draftRequest += 1;
     $("#draft-dialog").close();
     state.currentDraft = null;
     state.namingManual.draft = false;
     state.mephistoNamingManual.draft = { source: false, approach: false };
+    loadDrafts();
+    recoverFormDrafts();
+    return true;
   }
 
   function missingDraftSubmitFields() {
     const missing = [];
     const type = $("input[name='draft-ticket-type']:checked")?.value || null;
-    if (!$("#draft-body").value.trim()) missing.push(requiredField($("#draft-body"), "текст заявки"));
+    if (!$("#draft-body").value.trim() && !(type === "destination" && isKalisto())) missing.push(requiredField($("#draft-body"), "текст заявки"));
     if (!type) missing.push(requiredField($(".draft-type-switch"), "тип задачи"));
     if (type !== "destination") return missing;
     if (!isKalisto()) missing.push(...missingMephistoNaming("draft"));
@@ -1163,7 +1426,7 @@
     const type = $("input[name='draft-ticket-type']:checked")?.value || null;
     const body = $("#draft-body").value.trim();
     const clientComment = $("#draft-comment").value.trim();
-    if (!body) throw friendlyError(422, "Укажите текст заявки");
+    if (!body && !(type === "destination" && isKalisto())) throw friendlyError(422, "Укажите текст заявки");
     if (requireComplete && !type) throw friendlyError(422, "Выберите тип задачи");
     if (type !== "destination") {
       return { type, body, client_comment: clientComment, expected_version: state.currentDraft?.version };
@@ -1186,6 +1449,7 @@
       body,
       client_comment: clientComment,
       important_comment: $("#draft-important-comment").value.trim(),
+      form_state: captureDestinationForm("draft"),
     };
     if (requireComplete && !payload.advertiser) throw friendlyError(422, "Выберите рекламодателя");
     if (requireComplete && !capSelection.complete) throw friendlyError(422, "Укажите CAP и его категорию");
@@ -1236,10 +1500,17 @@
     $(targetSelector).value = event.target.value;
     event.target.value = "";
     $(targetSelector).focus();
+    watchDestinationForm(targetSelector === "#important-comment" ? "create" : "draft");
   }
 
   async function saveCurrentDraft() {
     if (!state.currentDraft || draftMutationPending || draftConflict) return;
+    if ($("input[name='draft-ticket-type']:checked")?.value === "destination") {
+      watchDestinationForm("draft");
+      try { await formSaves.draft?.flush(); toast("Черновик сохранён"); await loadDrafts(); }
+      catch (error) { toast(error.message); }
+      return;
+    }
     const id = state.currentDraft.draft_id;
     draftMutationPending = true; setDraftButtons(true);
     try {
@@ -1259,29 +1530,40 @@
     const missing = missingDraftSubmitFields();
     if (missing.length) return showRequiredFields(missing);
     const button = $("#draft-submit");
+    $("#draft-form").inert = true;
+    try {
+      watchDestinationForm("draft");
+      await formSaves.draft?.flush();
+    } catch (error) { $("#draft-form").inert = false; toast(error.message); return; }
     draftMutationPending = true; setDraftButtons(true);
     try {
       const result = await api(`/api/drafts/${state.currentDraft.draft_id}/submit`, { method: "POST", body: draftPayload(true) });
       if (state.currentDraft?.draft_id !== draftId) return;
-      closeDraft();
+      await formSaves.draft?.discard(); formSaves.draft = null;
+      await closeDraft({ skipSave: true });
       toast(`Тикет #${publicTicketNumber(result)} создан`);
       await openTicket(result.ticket_id);
     } catch (error) {
-      if (state.currentDraft?.draft_id === draftId && Number.isInteger(error.draftVersion)) state.currentDraft.version = error.draftVersion;
+      if (state.currentDraft?.draft_id === draftId && Number.isInteger(error.draftVersion)) {
+        state.currentDraft.version = error.draftVersion;
+        if (formSaves.draft) { formSaves.draft.entry.version = error.draftVersion; formSaves.draft.persist().catch(() => {}); }
+      }
       if (error.code === "draft_conflict") showDraftConflict();
       showSubmitError("draft", error.message); toast(error.message);
     }
-    finally { draftMutationPending = false; setDraftButtons(draftConflict); }
+    finally { draftMutationPending = false; $("#draft-form").inert = false; setDraftButtons(draftConflict); }
   }
 
   async function deleteCurrentDraft() {
     if (!state.currentDraft || draftMutationPending || draftConflict || !window.confirm("Удалить этот черновик?")) return;
     const id = state.currentDraft.draft_id;
+    try { await formSaves.draft?.flush(); } catch (error) { toast(error.message); return; }
     draftMutationPending = true; setDraftButtons(true);
     try {
       await api(`/api/drafts/${id}`, { method: "DELETE", body: { expected_version: state.currentDraft.version } });
       if (state.currentDraft?.draft_id !== id) return;
-      closeDraft();
+      await formSaves.draft?.discard(); formSaves.draft = null;
+      await closeDraft({ skipSave: true });
       toast("Черновик удалён");
       await loadDrafts();
     } catch (error) { if (error.code === "draft_conflict") showDraftConflict(); toast(error.message); }
@@ -1553,6 +1835,10 @@
     syncMephistoNaming("draft");
     const type = $("input[name='draft-ticket-type']:checked")?.value || null;
     const destination = type === "destination";
+    const hideSource = destination && Boolean(state.currentDraft?.form_id);
+    for (const selector of ["#draft-comment", "label[for='draft-comment']"]) $(selector).classList.toggle("hidden", hideSource);
+    for (const selector of ["#draft-body", "label[for='draft-body']"]) $(selector).classList.toggle("hidden", hideSource && isKalisto());
+    $("#draft-body").required = !(destination && isKalisto());
     $("#draft-destination-fields").classList.toggle("hidden", !destination);
     $("#draft-kalisto-destination-fields").classList.toggle("hidden", !(destination && isKalisto()));
     if (destination && isKalisto()) {
@@ -1675,6 +1961,7 @@
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: controller?.signal,
+        keepalive: options.keepalive === true && new TextEncoder().encode(JSON.stringify(options.body || {})).length < 60000,
       });
     } catch (error) {
       if (error.name === "AbortError") {
@@ -1699,7 +1986,7 @@
         clearMutationKey(storageKey);
       }
       const error = friendlyError(response.status, detail);
-      error.code = data.code; error.draftVersion = data.draft_version;
+      error.code = data.code; error.draftVersion = data.draft_version; error.draftId = data.draft_id;
       throw error;
     }
     const result = response.status === 204 ? null : await response.json();
