@@ -1,4 +1,26 @@
-# Проверенное состояние — 30 ноября 2026
+# Проверенное состояние — 1 декабря 2026
+
+## Mephisto: новый рекламодатель сохраняет исходные ссылки — production, 1 декабря
+
+По явному указанию владельца новый рекламодатель Mephisto обрабатывает через OR
+только компоненты нейминга. Backend подставляет URL из исходного сообщения дословно,
+включая placeholders; tracking-проверки advertiser и tracking warnings в этом режиме
+не блокируют тикет. Режим определяется серверным `NewAdvertiser`, не HTTP флагом.
+Обычные рекламодатели сохраняют прежние проверки; GEO/ставка/валюта, JSON и число
+результатов проверяются и в новом режиме. Карта: [MEPHISTO_NEW_ADVERTISER](MEPHISTO_NEW_ADVERTISER.md).
+
+Code `21eeebb`, image `dest-bot-miniapp:20261201-new-advertiser-21eeebb`, source
+`/home/teamactivity/integration-task-manager/releases/20261201Tnew-advertiser-21eeebb`.
+Обновлены только Mephisto web/worker; healthy/restarts=0. Остальные 13 контейнеров,
+включая Kalisto и Telegram-ботов, сохранены. Alias `source-mephisto` обновлён;
+runtime MEPHISTO_IMAGE_TAG указывает новый image, IMAGE_TAG/CANONICAL_SOURCE_DIR
+и alias `source` оставлены для Kalisto c3b624c. Env/права/schema 0023 не менялись.
+
+Пройдены 117 root, 185 Mini App, 48 PostgreSQL tests на изолированной копии.
+Реальный Fonbet Batery успешно обработан без создания тикета: ожидаемый нейминг
+с Batery/FB/IN/Slots/15$/cap 50 FTD lifetime, URL совпал с исходным посимвольно.
+До правки реальный OR отвечал, но tracking warning блокировал результат.
+Backup/receipt: `/home/teamactivity/maintenance/new-advertiser-21eeebb/verified.json`.
 
 ## FAQ: краткие инструкции для пользователей — production, 30 ноября
 

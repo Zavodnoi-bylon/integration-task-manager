@@ -38,3 +38,9 @@ Mephisto собирает нейминг через OR, но передаёт UR
 Tests: `tests/test_new_advertiser_passthrough.py`, `test_mephisto_naming.py`,
 Mini App `test_canonical_adapter.py`, `test_use_cases.py` и PostgreSQL integration.
 Публикация и реальные проверки фиксируются отдельно в `STATUS.md`.
+
+Опубликовано только в Mephisto 1 декабря: release `21eeebb`, два сервиса healthy.
+117 root, 185 Mini App и 48 PostgreSQL проверок пройдены. Реальный Fonbet Batery
+вернул ожидаемый нейминг; исходный URL с `{partner_click_id}` сохранён посимвольно.
+Production-тикет во время проверки не создавался. Receipt:
+`/home/teamactivity/maintenance/new-advertiser-21eeebb/verified.json`.
