@@ -1,5 +1,24 @@
 # Проверенное состояние — 1 декабря 2026
 
+## CAP Lifetime по умолчанию — production, 1 декабря
+
+Release `2b59d4b`, общий image четырёх Mini App web/worker
+`dest-bot-miniapp:20261201-cap-lifetime-2b59d4b`, source
+`/home/teamactivity/integration-task-manager/releases/20261201Tcap-lifetime-2b59d4b`.
+В `web/index.html` Lifetime выбран в обеих новых формах. `web/assets/app.js`
+при открытии черновика без категории использует Lifetime; сохранённая категория
+имеет приоритет, legacy uncap по-прежнему выбирает Unlim. Новые значения CAP
+не подставляются, существующие записи в БД не переписываются.
+
+49 существующих Node tests и Chrome 90 checks на 320/390/1280 px, оба профиля:
+новая форма/reset, свежий черновик, сохранённые daily/monthly/lifetime/unlim,
+legacy uncap, корректная блокировка числового поля. Публичный HTML обоих ботов
+подтвердил Lifetime checked; live read-only FAQ/catalog smoke пройден.
+Четыре сервиса healthy/restarts=0, остальные 11 контейнеров и права/env/schema 0023
+сохранены. Оба source alias/runtime снова объединены; MEPHISTO_IMAGE_TAG снят.
+Правило исходных ссылок нового рекла Mephisto из 21eeebb сохранено.
+Backup/receipt: `/home/teamactivity/maintenance/cap-lifetime-2b59d4b/verified.json`.
+
 ## Mephisto: новый рекламодатель сохраняет исходные ссылки — production, 1 декабря
 
 По явному указанию владельца новый рекламодатель Mephisto обрабатывает через OR
