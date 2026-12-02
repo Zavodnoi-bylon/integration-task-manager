@@ -48,3 +48,11 @@ HTML отдаёт JS/CSS с v=SHA256(content)[:12], поэтому новый р
 Проверено до публикации: 191 API/unit, 53 PostgreSQL на отдельной тестовой БД,
 58 Node, 80 Chrome checks на 320/360/390/412/1280 px. Код/схема/данные Explorer и
 AIO, другие роли и memberships не меняются. Миграции не нужны (schema 0024).
+
+Опубликован `f356676`, image `dest-bot-miniapp:20261202-session-identity-f356676`,
+source `/home/teamactivity/integration-task-manager/releases/20261202Tsession-identity-f356676`.
+Четыре Mini App healthy, остальные 11 контейнеров и настройки/права сохранены.
+В production у владельца admin/handoff 200 в обоих профилях и summary 200/theraw;
+его личный menu URL v=20261202-owner-session-f356676 подтверждён Bot API. Тестовые
+сессии проверки отозваны поштучно. Подтверждение UI на физическом телефоне пока
+не получено. Backup/receipts: `/home/teamactivity/maintenance/session-identity-f356676/`.

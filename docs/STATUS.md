@@ -1,6 +1,6 @@
 # Проверенное состояние — 2 декабря 2026
 
-## Привязка входа к текущему Telegram-аккаунту — проверено, 2 декабря
+## Привязка входа к текущему Telegram-аккаунту — production, 2 декабря
 
 У владельца 8989453853 права admin/admission и analytics allowlist подтверждены
 в обоих production-профилях; Mephisto compact summary реально отвечает 200.
@@ -9,8 +9,18 @@
 а restore проверяет signed identity существующей cookie и не продлевает её TTL.
 JS/CSS получают URL с content hash. Права других пользователей не расширяются.
 
-191 API/unit, 53 PostgreSQL, 58 Node и 80 Chrome checks прошли; production на момент
-этого коммита ещё `4f3f2c6`. Схема остаётся 0024; карта — `SESSION_IDENTITY.md`.
+191 API/unit, 53 PostgreSQL, 58 Node и 80 Chrome checks прошли. Опубликован code
+`f356676`, общий image `dest-bot-miniapp:20261202-session-identity-f356676`, source
+`/home/teamactivity/integration-task-manager/releases/20261202Tsession-identity-f356676`.
+Четыре Mini App healthy/restarts=0; 11 остальных контейнеров, profile env,
+admission/membership и схема 0024 сохранены. Runtime/source aliases согласованы.
+Публичные content-versioned ресурсы совпали с релизом; read-only FAQ/catalog/drafts
+и buyer denial пройдены. У владельца повторно получены admin, handoff 200 в обоих
+профилях и summary 200/theraw в Mephisto. Временные проверочные сессии удалены.
+Личная кнопка владельца: v=20261202-owner-session-f356676; остальные меню не менялись.
+Физическое наблюдение исправленной кнопки на телефоне ожидает ответа пользователя.
+Backup/receipts: `/home/teamactivity/maintenance/session-identity-f356676/verified.json`,
+`owner-access-verified.json`. Карта — `SESSION_IDENTITY.md`.
 
 ## Черновики форм Destination — production, 1 декабря
 
