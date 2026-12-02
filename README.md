@@ -46,9 +46,11 @@ Production-источник данных — PostgreSQL `activity_trial`, схе
 
 ## Монорепозиторий
 
-GitHub: https://github.com/Zavodnoi-bylon/integration-task-manager — актуальная публикация
-рабочего контура. Для публикации явно использовать remote `github`; `origin` в старых
-checkout может указывать на GitLab.
+GitHub: https://github.com/Zavodnoi-bylon/integration-task-manager — remote `github`.
+GitLab: https://gtx.fuckenkraken.com/igamingtech/integration_task_manager — remote `gitlab`.
+Площадка публикации выбирается по запросу владельца. Для GitLab требуется VPN;
+публикуемая ветка — `main`. Remote `origin` исторически указывает на GitLab.
+Порядок проверки и отправки описан в `docs/GITLAB_PUBLICATION.md`.
 
 ```text
 app/                     Telegram-боты Kalisto и Mephisto
