@@ -12,6 +12,10 @@ CSRF через POST `/api/session/restore`: точный Origin, активно
 проверяются, cookie/expiry не меняются. Новый CSRF вычисляется HMAC из секретной
 cookie и профиля, в БД хранится только его hash. Прежние сессии совместимы: при
 первом restore обновляется только их CSRF hash. Restore не авторизует без cookie.
+С 2 декабря при наличии initData restore проверяет их HMAC и совпадение Telegram ID
+с cookie; холодный запуск сначала проверяет свежие initData. Старые signed данные
+разрешены только для привязки к уже действующей сессии, без продления срока.
+Карта и проверки: `SESSION_IDENTITY.md`.
 
 Opaque `session_context` привязан HMAC к боту/Telegram ID, без выдачи ID в API.
 Frontend не повторяет запрос при смене личности. После 401/ошибки CSRF выполняется

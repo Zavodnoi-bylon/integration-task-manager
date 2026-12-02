@@ -39,3 +39,41 @@ test('expired cookie and stale launch data stop without retrying the mutation',a
  await assert.rejects(app.api('/api/tickets/7/messages',{method:'POST',body:{body:'Preserve'}}),e=>e.status===401);
  assert.deepEqual(calls,['/api/tickets/7/messages','/api/session/restore','/api/session']);
 });
+
+test('a new WebView authenticates its signed Telegram launch before accepting an old account cookie',async()=>{
+ const {app,setFetch}=harness(),calls=[];
+ app.state.me=null;
+ setFetch(async(url,options)=>{
+  calls.push(url);
+  if(url==='/api/session'){
+   assert.equal(JSON.parse(options.body).init_data,'stale-launch-data');
+   return response(201,{csrf_token:'current-account',session_context:'current-account'});
+  }
+  return response(200,{csrf_token:'other-account',session_context:'other-account'});
+ });
+ await app.authenticate();
+ assert.deepEqual(calls,['/api/session']);
+ assert.equal(app.state.sessionContext,'current-account');
+});
+
+test('reload with old launch data can restore the same cookie but forwards its signed identity',async()=>{
+ const {app,setFetch}=harness(),calls=[];
+ app.state.me=null;
+ setFetch(async(url,options)=>{
+  calls.push(url);
+  assert.equal(JSON.parse(options.body).init_data,'stale-launch-data');
+  return url==='/api/session'?response(401,{detail:'invalid initData'}):restored();
+ });
+ await app.authenticate();
+ assert.deepEqual(calls,['/api/session','/api/session/restore']);
+ assert.equal(app.state.sessionContext,'same');
+});
+
+test('stale launch for another account cannot fall back to its cached cookie',async()=>{
+ const {app,setFetch}=harness(),calls=[];
+ app.state.me=null;
+ setFetch(async(url)=>{calls.push(url);return response(401,{detail:'session identity mismatch'});});
+ await assert.rejects(app.authenticate(),error=>error.status===401);
+ assert.deepEqual(calls,['/api/session','/api/session/restore']);
+ assert.equal(app.state.sessionContext,undefined);
+});

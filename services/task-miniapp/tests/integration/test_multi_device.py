@@ -12,8 +12,8 @@ from dest_miniapp.use_cases import TicketWorkflow
 
 TOKEN='123456:synthetic-token'
 ORIGIN='https://devices.example'
-def signed():
-    fields={'auth_date':str(int(time.time())),'user':json.dumps({'id':200,'first_name':'Shared shift account'})}
+def signed(user_id=200,age=0):
+    fields={'auth_date':str(int(time.time())-age),'user':json.dumps({'id':user_id,'first_name':'Shared shift account'})}
     secret=hmac.new(b'WebAppData',TOKEN.encode(),hashlib.sha256).digest()
     fields['hash']=hmac.new(secret,'\n'.join(k+'='+v for k,v in sorted(fields.items())).encode(),hashlib.sha256).hexdigest()
     return urlencode(fields)
@@ -48,6 +48,7 @@ class MultiDevicePostgresTests(unittest.IsolatedAsyncioTestCase):
             async with a,b:
                 await self.login_devices(a,b)
                 for client in [a,b]:self.assertEqual((await client.get('/api/me')).status_code,200)
+
                 created=await a.post('/api/tickets',json={'type':'general','body':'Two-device synthetic task'},headers={'Idempotency-Key':str(uuid4())});self.assertEqual(created.status_code,201,created.text)
                 ticket=created.json()['ticket_id']
                 responses=await asyncio.gather(*[client.post(f'/api/tickets/{ticket}/messages',json={'visibility':'public','body':text},headers={'Idempotency-Key':str(uuid4())}) for client,text in [(a,'Device A'),(b,'Device B')]])
@@ -60,6 +61,26 @@ class MultiDevicePostgresTests(unittest.IsolatedAsyncioTestCase):
                 detail=await b.get(f'/api/tickets/{ticket}');self.assertEqual(detail.json()['status'],'review')
                 self.assertEqual(sum(m['body']=='One logical message' for m in detail.json()['conversation']),1)
                 for client in [a,b]:self.assertEqual((await client.get('/api/me')).status_code,200)
+
+    async def test_new_account_launch_cannot_inherit_another_cookie_and_keeps_other_device_active(self):
+        for profile in ['kalisto','mephisto']:
+            a,b=await self.devices(profile)
+            async with a,b:
+                for client in [a,b]:
+                    login=await client.post('/api/session',json={'init_data':signed(100)})
+                    self.assertEqual(login.status_code,201,login.text)
+                old_cookie=a.cookies.get(profile+'_session')
+                for age in [0,86400]:
+                    blocked=await a.post('/api/session/restore',json={'init_data':signed(200,age)})
+                    self.assertEqual(blocked.status_code,401,blocked.text)
+                fresh=await a.post('/api/session',json={'init_data':signed(200)})
+                self.assertEqual(fresh.status_code,201,fresh.text)
+                self.assertNotEqual(a.cookies.get(profile+'_session'),old_cookie)
+                owner_me=await a.get('/api/me');self.assertEqual(owner_me.json()['role'],'technician')
+                self.assertTrue(owner_me.json()['capabilities']['technical_actions'])
+                other_me=await b.get('/api/me');self.assertEqual(other_me.json()['role'],'client')
+                restored=await a.post('/api/session/restore',json={'init_data':signed(200,86400)})
+                self.assertEqual(restored.status_code,200,restored.text)
 
     async def test_competing_draft_saves_stale_submit_and_delete_cannot_overwrite_in_both_bots(self):
         for profile in ['kalisto','mephisto']:

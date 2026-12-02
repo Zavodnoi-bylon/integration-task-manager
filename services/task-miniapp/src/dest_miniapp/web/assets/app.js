@@ -81,11 +81,24 @@
     sessionAuthPending = (async () => {
       let session;
       const options = { method: "POST", skipCsrf: true, skipSessionRecovery: true, timeoutMs: 10000 };
-      try { session = await api("/api/session/restore", { ...options, body: {} }); }
-      catch (error) {
-        if (error.status !== 401) throw error;
-        if (!tg?.initData) throw friendlyError(401, "Откройте Mini App из меню Telegram-бота. Введённый текст остался в окне.");
-        session = await api("/api/session", { ...options, body: { init_data: tg.initData } });
+      const launch = tg?.initData || "";
+      const coldLaunch = !state.sessionContext && !state.me?.session_context;
+      if (coldLaunch && launch) {
+        // A cookie shared by mobile Telegram WebViews may belong to a different
+        // account. Prefer the current signed launch, then restore only the same
+        // identity if launch data has aged while the WebView was open.
+        try { session = await api("/api/session", { ...options, body: { init_data: launch } }); }
+        catch (error) {
+          if (error.status !== 401) throw error;
+          session = await api("/api/session/restore", { ...options, body: { init_data: launch } });
+        }
+      } else {
+        try { session = await api("/api/session/restore", { ...options, body: launch ? { init_data: launch } : {} }); }
+        catch (error) {
+          if (error.status !== 401) throw error;
+          if (!launch) throw friendlyError(401, "Откройте Mini App из меню Telegram-бота. Введённый текст остался в окне.");
+          session = await api("/api/session", { ...options, body: { init_data: launch } });
+        }
       }
       const previous = state.sessionContext || state.me?.session_context;
       if (previous && previous !== session.session_context) throw friendlyError(403, "Telegram-аккаунт изменился. Заново откройте Mini App из нужного аккаунта.");

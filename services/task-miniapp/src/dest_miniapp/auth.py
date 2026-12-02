@@ -21,8 +21,10 @@ class VerifiedInitData:
     query_id: str | None
 
 
-def verify_init_data(init_data: str, *, bot_token: str, max_age_seconds: int,
+def verify_init_data(init_data: str, *, bot_token: str, max_age_seconds: int | None,
                      now: int | None = None) -> VerifiedInitData:
+    # None is only for binding an ALREADY authenticated, unexpired cookie to
+    # its signed Telegram identity. New sessions always enforce launch age.
     if not init_data or len(init_data) > 16_384:
         raise InitDataError("invalid initData")
     pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
@@ -51,7 +53,7 @@ def verify_init_data(init_data: str, *, bot_token: str, max_age_seconds: int,
         raise InitDataError("invalid auth_date") from exc
     current_time = int(time.time()) if now is None else now
     age = current_time - auth_date
-    if age < -30 or age > max_age_seconds:
+    if age < -30 or (max_age_seconds is not None and age > max_age_seconds):
         raise InitDataError("stale initData")
     try:
         raw_user = json.loads(fields["user"])

@@ -1,4 +1,16 @@
-# Проверенное состояние — 1 декабря 2026
+# Проверенное состояние — 2 декабря 2026
+
+## Привязка входа к текущему Telegram-аккаунту — проверено, 2 декабря
+
+У владельца 8989453853 права admin/admission и analytics allowlist подтверждены
+в обоих production-профилях; Mephisto compact summary реально отвечает 200.
+Воспроизведён дефект cold launch: принималась cookie другого аккаунта без сверки
+с signed initData запуска. Теперь первым используется свежий Telegram login,
+а restore проверяет signed identity существующей cookie и не продлевает её TTL.
+JS/CSS получают URL с content hash. Права других пользователей не расширяются.
+
+191 API/unit, 53 PostgreSQL, 58 Node и 80 Chrome checks прошли; production на момент
+этого коммита ещё `4f3f2c6`. Схема остаётся 0024; карта — `SESSION_IDENTITY.md`.
 
 ## Черновики форм Destination — production, 1 декабря
 

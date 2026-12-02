@@ -11,7 +11,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from psycopg.errors import InsufficientPrivilege
@@ -100,6 +100,11 @@ class SessionRequest(BaseModel):
     init_data: str = Field(min_length=1, max_length=16_384)
 
 
+class SessionRestoreRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    init_data: str = Field(default="", max_length=16_384)
+
+
 @dataclass(frozen=True)
 class Authenticated:
     actor: Actor
@@ -123,6 +128,7 @@ def create_app(
         lifespan=lifespan,
     )
     web_root = Path(__file__).with_name("web")
+    index_html = _versioned_index(web_root)
     help_root = help_directory or web_root / "help"
     compact_client = compact_analytics
     if compact_client is None and settings.analytics_compact_base_url:
@@ -153,7 +159,7 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     async def miniapp_index():
-        return FileResponse(web_root / "index.html")
+        return HTMLResponse(index_html)
 
     async def authenticated(
         request: Request,
@@ -301,11 +307,21 @@ def create_app(
         }
 
     @app.post("/api/session/restore")
-    async def restore_session(_payload: EmptyInput, request: Request,
+    async def restore_session(payload: SessionRestoreRequest, request: Request,
                               auth: Authenticated = Depends(authenticated),
                               session_id: str | None = Cookie(default=None, alias=settings.session_cookie_name)):
         if request.headers.get("origin") != settings.allowed_origin:
             raise HTTPException(status_code=403, detail="origin forbidden")
+        if payload.init_data:
+            try:
+                verified = verify_init_data(
+                    payload.init_data, bot_token=settings.bot_token,
+                    max_age_seconds=None,
+                )
+            except (InitDataError, ValueError):
+                raise HTTPException(status_code=401, detail="invalid initData") from None
+            if verified.identity.telegram_user_id != auth.actor.telegram_user_id:
+                raise HTTPException(status_code=401, detail="session identity mismatch")
         assert session_id is not None
         issued = await sessions.restore(session_id, profile_key=settings.profile_key)
         if issued is None:
@@ -1133,6 +1149,14 @@ def _validate_cap_pair(cap: object, cap_mode: object) -> None:
 
 def _command_naming(value: object) -> MephistoNamingOptions | None:
     return MephistoNamingOptions(**value.model_dump()) if value is not None else None
+
+
+def _versioned_index(web_root: Path) -> str:
+    html = (web_root / "index.html").read_text(encoding="utf-8")
+    for asset in ("styles.css", "form-drafts.js", "app.js"):
+        version = hashlib.sha256((web_root / "assets" / asset).read_bytes()).hexdigest()[:12]
+        html = html.replace(f'"/assets/{asset}"', f'"/assets/{asset}?v={version}"')
+    return html
 
 
 def _command_details(details: object) -> DestinationRequestDetails | None:
