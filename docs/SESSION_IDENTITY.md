@@ -54,5 +54,6 @@ source `/home/teamactivity/integration-task-manager/releases/20261202Tsession-id
 Четыре Mini App healthy, остальные 11 контейнеров и настройки/права сохранены.
 В production у владельца admin/handoff 200 в обоих профилях и summary 200/theraw;
 его личный menu URL v=20261202-owner-session-f356676 подтверждён Bot API. Тестовые
-сессии проверки отозваны поштучно. Подтверждение UI на физическом телефоне пока
-не получено. Backup/receipts: `/home/teamactivity/maintenance/session-identity-f356676/`.
+сессии проверки отозваны поштучно. 2 декабря владелец подтвердил успешную работу
+на физическом телефоне: «Все получилось». Backup/receipts:
+`/home/teamactivity/maintenance/session-identity-f356676/`.

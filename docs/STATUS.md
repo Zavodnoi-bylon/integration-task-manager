@@ -18,7 +18,7 @@ admission/membership и схема 0024 сохранены. Runtime/source alias
 и buyer denial пройдены. У владельца повторно получены admin, handoff 200 в обоих
 профилях и summary 200/theraw в Mephisto. Временные проверочные сессии удалены.
 Личная кнопка владельца: v=20261202-owner-session-f356676; остальные меню не менялись.
-Физическое наблюдение исправленной кнопки на телефоне ожидает ответа пользователя.
+2 декабря владелец подтвердил: сводка на телефоне появилась, всё работает.
 Backup/receipts: `/home/teamactivity/maintenance/session-identity-f356676/verified.json`,
 `owner-access-verified.json`. Карта — `SESSION_IDENTITY.md`.
 
