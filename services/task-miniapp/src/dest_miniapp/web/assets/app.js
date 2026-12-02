@@ -2026,6 +2026,7 @@
     const map = {
       "authentication required": "Нужно заново открыть Mini App из Telegram.",
       "session expired": "Сессия истекла. Откройте Mini App заново.",
+      "session identity mismatch": "Сессия относится к другому Telegram-аккаунту. Закройте Mini App и откройте заново из нужного аккаунта.",
       "invalid initData": "Срок входа истёк. Заново откройте Mini App из Telegram. Введённый текст остался в окне.",
       "operation forbidden": "Это действие недоступно для вашей роли.",
       "state or idempotency conflict": "Тикет уже изменился. Обновите карточку.",

@@ -73,7 +73,7 @@ test('stale launch for another account cannot fall back to its cached cookie',as
  const {app,setFetch}=harness(),calls=[];
  app.state.me=null;
  setFetch(async(url)=>{calls.push(url);return response(401,{detail:'session identity mismatch'});});
- await assert.rejects(app.authenticate(),error=>error.status===401);
+ await assert.rejects(app.authenticate(),error=>error.status===401&&/другому Telegram-аккаунту/.test(error.message));
  assert.deepEqual(calls,['/api/session','/api/session/restore']);
  assert.equal(app.state.sessionContext,undefined);
 });
