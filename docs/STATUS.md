@@ -1,4 +1,15 @@
-# Проверенное состояние — 2 декабря 2026
+# Проверенное состояние — 3 декабря 2026
+## Сортировка сводки Mephisto — production, 3 декабря
+
+Code b51c187, image dest-bot-miniapp:20261203-summary-sort-b51c187. Нажатие на
+«Создан», REG или FTD переключает сортировку всего списка asc/desc; без значков,
+с сохранением фильтров и порядка между страницами. Только mephisto-web обновлён,
+healthy/restarts=0; 14 остальных контейнеров, profile env и schema 0024 сохранены.
+64 Node, Chrome на 320/390/1280 px, 2 Linux asset-version проверки и live сортировка
+реальных данных по всем шести направлениям прошли. Explorer handoff сохранён.
+Карта, исходники и откат: [SUMMARY_SORT.md](SUMMARY_SORT.md). Receipt:
+`/home/teamactivity/maintenance/summary-sort-b51c187/verified.json`.
+
 
 ## Привязка входа к текущему Telegram-аккаунту — production, 2 декабря
 
