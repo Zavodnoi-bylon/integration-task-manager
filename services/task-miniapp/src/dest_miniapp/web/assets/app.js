@@ -2,6 +2,7 @@
   "use strict";
 
   const tg = window.Telegram?.WebApp;
+  const miniappBasePath = document.documentElement?.dataset?.miniappBasePath || "";
   const state = {
     csrf: sessionStorage.getItem("miniapp_csrf") || "",
     me: null,
@@ -2004,7 +2005,7 @@
     const timeout = controller ? setTimeout(() => controller.abort(), options.timeoutMs) : null;
     let response;
     try {
-      response = await fetch(path, {
+      response = await fetch(`${miniappBasePath}${path}`, {
         method: options.method || "GET",
         credentials: "include",
         headers,

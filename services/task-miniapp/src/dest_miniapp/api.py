@@ -1,45 +1,62 @@
 from __future__ import annotations
 
-import logging
 import hashlib
 import hmac
+import logging
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import (
+    Cookie,
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from psycopg.errors import InsufficientPrivilege
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from .auth import InitDataError, verify_init_data
 from .analytics_compact import (
     CompactAnalyticsClient,
     CompactAnalyticsError,
     HttpCompactAnalyticsClient,
 )
 from .analytics_handoff import issue_analytics_handoff, issue_analytics_token
+from .auth import InitDataError, verify_init_data
+from .domain import (
+    ActionForbidden,
+    InvalidTransition,
+    ReasonRequired,
+    TicketHidden,
+    WorkflowAction,
+)
 from .dto import (
-    AnalyticsCompactDestinationsOutput,
-    AnalyticsCompactSummaryOutput,
     AdvertiserRefreshStatus,
     AdvertiserSummary,
+    AnalyticsCompactDestinationsOutput,
+    AnalyticsCompactSummaryOutput,
     BuyingFlagInput,
     BuyingFlagResponse,
-    CreateTicketInput,
     ClientTicketDetail,
-    DestinationTicketCreate,
+    CreateTicketInput,
     DestinationDraftSubmitInput,
+    DestinationTicketCreate,
+    DraftFormUpdateInput,
     DraftMutationResponse,
     DraftSaveInput,
-    FormDraftSaveInput,
-    DraftFormUpdateInput,
     DraftSubmitInput,
+    DraftVersionInput,
     EmptyInput,
+    FormDraftSaveInput,
     HelpContent,
     MessageInput,
     MutationResponse,
@@ -48,19 +65,11 @@ from .dto import (
     PostbackSummary,
     ReasonInput,
     StaffTicketDetail,
-    TicketSummary,
-    TicketDraftDetail,
-    TicketDraftSummary,
     TicketDeleteInput,
     TicketDeleteResponse,
-    DraftVersionInput,
-)
-from .domain import (
-    ActionForbidden,
-    InvalidTransition,
-    ReasonRequired,
-    TicketHidden,
-    WorkflowAction,
+    TicketDraftDetail,
+    TicketDraftSummary,
+    TicketSummary,
 )
 from .gateway import (
     AccessDenied,
@@ -70,25 +79,25 @@ from .gateway import (
     ResourceNotFound,
     TicketQuery,
 )
-from .models import Actor
 from .landings import LandingInputError, parse_landings
+from .models import Actor
 from .permissions import can_delete_tickets
 from .sessions import SessionRecord, SessionStore, csrf_matches
 from .settings import Settings
 from .use_cases import (
     AddMessageCommand,
-    DeleteTicketCommand,
-    TicketDeletionBusy,
-    TicketDeletionNumberMismatch,
-    DraftConflict,
     CatalogAdvertiser,
     CreateTicketCommand,
-    DraftSubmission,
-    DestinationRequestDetails,
+    DeleteTicketCommand,
     DestinationFormattingError,
-    MephistoNamingOptions,
+    DestinationRequestDetails,
+    DraftConflict,
+    DraftSubmission,
     IdempotencyConflict,
+    MephistoNamingOptions,
     NewAdvertiser,
+    TicketDeletionBusy,
+    TicketDeletionNumberMismatch,
     TicketMutationService,
     TransitionCommand,
 )
@@ -128,7 +137,7 @@ def create_app(
         lifespan=lifespan,
     )
     web_root = Path(__file__).with_name("web")
-    index_html = _versioned_index(web_root)
+    index_html = _versioned_index(web_root, settings.miniapp_path_prefix)
     help_root = help_directory or web_root / "help"
     compact_client = compact_analytics
     if compact_client is None and settings.analytics_compact_base_url:
@@ -297,7 +306,7 @@ def create_app(
             httponly=True,
             secure=True,
             samesite="lax",
-            path="/",
+            path=settings.miniapp_path_prefix or "/",
         )
         return {
             "role": actor.role,
@@ -341,7 +350,7 @@ def create_app(
         await sessions.invalidate(session_id)
         response.delete_cookie(
             key=settings.session_cookie_name,
-            path="/",
+            path=settings.miniapp_path_prefix or "/",
             secure=True,
             httponly=True,
             samesite="lax",
@@ -1151,11 +1160,13 @@ def _command_naming(value: object) -> MephistoNamingOptions | None:
     return MephistoNamingOptions(**value.model_dump()) if value is not None else None
 
 
-def _versioned_index(web_root: Path) -> str:
+def _versioned_index(web_root: Path, path_prefix: str = "") -> str:
     html = (web_root / "index.html").read_text(encoding="utf-8")
+    if path_prefix:
+        html = html.replace('<html lang="ru">', f'<html lang="ru" data-miniapp-base-path="{path_prefix}">', 1)
     for asset in ("styles.css", "form-drafts.js", "app.js"):
         version = hashlib.sha256((web_root / "assets" / asset).read_bytes()).hexdigest()[:12]
-        html = html.replace(f'"/assets/{asset}"', f'"/assets/{asset}?v={version}"')
+        html = html.replace(f'"/assets/{asset}"', f'"{path_prefix}/assets/{asset}?v={version}"')
     return html
 
 

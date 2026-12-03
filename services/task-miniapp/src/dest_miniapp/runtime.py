@@ -100,6 +100,7 @@ def create_application():
             profile_key=profile,
             profile_name=profile_name,
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            miniapp_path_prefix=os.getenv("MINIAPP_PATH_PREFIX", "").strip(),
             session_cookie_name=os.getenv(
                 "SESSION_COOKIE_NAME", f"{profile}_miniapp_session"
             ),

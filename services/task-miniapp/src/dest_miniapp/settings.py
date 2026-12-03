@@ -51,6 +51,7 @@ class Settings:
     analytics_compact_base_url: str | None = None
     init_data_max_age_seconds: int = 300
     session_ttl_seconds: int = 43_200
+    miniapp_path_prefix: str = ""
 
     def __post_init__(self) -> None:
         if not self.bot_token:
@@ -65,6 +66,10 @@ class Settings:
                 char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
                 for char in self.session_cookie_name):
             raise ConfigurationError("Invalid session cookie name")
+        if self.miniapp_path_prefix and not re.fullmatch(
+            r"(?:/[a-zA-Z0-9][a-zA-Z0-9_-]*)+", self.miniapp_path_prefix
+        ):
+            raise ConfigurationError("Invalid MINIAPP_PATH_PREFIX")
         analytics_values = (
             self.analytics_url,
             self.analytics_issuer,

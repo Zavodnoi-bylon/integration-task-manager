@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from html.parser import HTMLParser
 from importlib.resources import files
 from pathlib import Path
 
@@ -237,8 +238,34 @@ class UiAssetTests(unittest.TestCase):
             "summary-updated",
         ):
             self.assertIn(f'id="{element_id}"', self.html)
-        for label in ("ID", "Dest", "Создан", "REG", "FTD"):
-            self.assertIn(f"<span>{label}</span>", self.html)
+        class HeaderParser(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.labels = []
+                self.current = None
+                self.depth = 0
+
+            def handle_starttag(self, tag, attrs):
+                if self.current is not None:
+                    self.depth += 1
+                elif dict(attrs).get("role") == "columnheader":
+                    self.current = []
+                    self.depth = 1
+
+            def handle_endtag(self, tag):
+                if self.current is not None:
+                    self.depth -= 1
+                    if not self.depth:
+                        self.labels.append("".join(self.current).strip())
+                        self.current = None
+
+            def handle_data(self, data):
+                if self.current is not None:
+                    self.current.append(data)
+
+        headers = HeaderParser()
+        headers.feed(self.html)
+        self.assertEqual(headers.labels, ["ID", "Dest", "Создан", "REG", "FTD"])
         for status in ("all", "launched", "not_launched", "with_ftd"):
             self.assertIn(f'value="{status}"', self.html)
         self.assertIn('/api/analytics/compact/summary?${summaryParams}', self.js)

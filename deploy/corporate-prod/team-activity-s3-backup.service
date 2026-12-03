@@ -1,0 +1,17 @@
+[Unit]
+Description=Encrypted Team Activity logical backup to corporate S3
+After=docker.service network-online.target
+Requires=docker.service
+ConditionPathExists=/opt/team-activity-prod/ACTIVE
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/team-activity-prod/tools/backup.py
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
+TimeoutStartSec=1h
+
