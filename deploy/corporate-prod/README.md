@@ -1,6 +1,6 @@
 # Корпоративный production Task Manager
 
-Подготовка 3 декабря 2026; до финального переключения production остаётся на
+Production переключён 3 декабря 2026, 19:45 МСК. Прежний источник:
 172.105.249.196. Тестовая и production БД различны даже на общей VM.
 
 ## Площадка и границы
@@ -8,7 +8,7 @@
 - VM task-manager-test, ID1000, SSH alias task-manager-test, ubuntu/sudo.
 - Production root `/opt/team-activity-prod`, private Compose `compose.private.json`:
   каталог0700, файл0600; environment/DSN/токены не печатать и не коммитить.
-- Планируемый публичный hostname: `team-activity.wisd.me`.
+- Публичный hostname: `team-activity.wisd.me`.
 - `/kalisto/` и `/mephisto/` — раздельные backend с фиксированным профилем;
   `/lead/` — действующая техническая аналитика, `/` — dashboard с Basic Auth.
 - Caddy убирает Mini App prefix перед передачей upstream. `MINIAPP_PATH_PREFIX`

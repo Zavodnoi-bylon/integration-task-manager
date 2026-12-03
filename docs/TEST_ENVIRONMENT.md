@@ -1,3 +1,12 @@
+> Production switched on 3 December 2026, 19:45 Moscow.
+> VM task-manager-test (1000), SSH task-manager-test/ubuntu/sudo.
+> Active Compose: /opt/team-activity-prod/compose.private.json (root0600).
+> Kalisto https://team-activity.wisd.me/kalisto/; Mephisto /mephisto/; analytics /lead/.
+> Test @experementa1_bot and its five services are STOPPED with data preserved.
+> Do not start the old test Compose: port8000 belongs to production.
+> Source VPS172.105.249.196 retains independent utilities; its core/PG are stopped.
+> Operational map: deploy/corporate-prod/README.md and Explorer docs/TASK_MANAGER_PRODUCTION.md.
+
 # Тестовый Task Manager в корпоративном облаке
 
 Актуальная эксплуатационная инструкция с 3 декабря 2026. Единственный тестовый
