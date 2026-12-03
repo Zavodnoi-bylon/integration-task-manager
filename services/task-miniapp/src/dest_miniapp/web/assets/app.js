@@ -29,6 +29,8 @@
     summaryRows: null,
     summaryRequest: 0,
     summaryPage: 1,
+    summarySort: "created_at",
+    summaryDirection: "desc",
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -193,6 +195,7 @@
       state.summaryPage = 1;
       loadSummary();
     });
+    $$('[data-summary-sort]').forEach((button) => button.addEventListener("click", () => selectSummarySort(button.dataset.summarySort)));
     $("#summary-retry").addEventListener("click", loadSummary);
     $("#summary-prev").addEventListener("click", () => {
       if (state.summaryPage > 1) { state.summaryPage -= 1; loadSummary(); }
@@ -456,9 +459,28 @@
     loadSummary();
   }
 
+  function selectSummarySort(field) {
+    if (!state.me?.capabilities?.analytics_compact || !["created_at", "reg_sum", "ftd_sum"].includes(field)) return;
+    state.summaryDirection = state.summarySort === field && state.summaryDirection === "desc" ? "asc" : "desc";
+    state.summarySort = field;
+    state.summaryPage = 1;
+    return loadSummary();
+  }
+
+  function renderSummarySort() {
+    $$('[data-summary-sort]').forEach((button) => {
+      const active = button.dataset.summarySort === state.summarySort;
+      button.parentElement.setAttribute("aria-sort", active ? (state.summaryDirection === "asc" ? "ascending" : "descending") : "none");
+      const next = active && state.summaryDirection === "desc" ? "возрастанию" : "убыванию";
+      button.title = `Сортировать по ${next}`;
+      button.setAttribute("aria-label", `${button.textContent.trim()}: сортировать по ${next}`);
+    });
+  }
+
   async function loadSummary() {
     if (!state.me?.capabilities?.analytics_compact) return;
     const request = ++state.summaryRequest;
+    renderSummarySort();
     showSummaryState("loading");
     const range = selectedSummaryRange();
     if (!range) return showSummaryError("Укажите начало и конец периода.");
@@ -468,8 +490,8 @@
     if (advertiser) summaryParams.append("advertisers", advertiser);
     const listParams = new URLSearchParams(summaryParams);
     listParams.set("status", $("#summary-status").value);
-    listParams.set("sort", "created_at");
-    listParams.set("direction", "desc");
+    listParams.set("sort", state.summarySort);
+    listParams.set("direction", state.summaryDirection);
     listParams.set("page", String(state.summaryPage));
     listParams.set("page_size", "50");
     try {
@@ -549,12 +571,12 @@
 
   function summaryDestinationRow(item) {
     const status = item.launched ? "Запущен" : "Не запущен";
-    return `<div class="summary-table-row">
-      <strong class="summary-dest-id">${escapeHtml(item.destination_id)}</strong>
-      <div class="summary-dest-name"><strong>${escapeHtml(item.destination)}</strong><span class="${item.launched ? "launched" : "not-launched"}">${status}</span></div>
-      <time>${summaryShortDate(item.created_date)}</time>
-      <strong class="summary-number">${formatNumber(item.reg_sum)}</strong>
-      <strong class="summary-number">${formatNumber(item.ftd_sum)}</strong>
+    return `<div class="summary-table-row" role="row">
+      <strong role="cell" class="summary-dest-id">${escapeHtml(item.destination_id)}</strong>
+      <div role="cell" class="summary-dest-name"><strong>${escapeHtml(item.destination)}</strong><span class="${item.launched ? "launched" : "not-launched"}">${status}</span></div>
+      <time role="cell">${summaryShortDate(item.created_date)}</time>
+      <strong role="cell" class="summary-number">${formatNumber(item.reg_sum)}</strong>
+      <strong role="cell" class="summary-number">${formatNumber(item.ftd_sum)}</strong>
     </div>`;
   }
 

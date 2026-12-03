@@ -230,9 +230,14 @@
                 <strong>Десты за период</strong>
                 <span id="summary-total"></span>
               </div>
-              <div class="summary-table" aria-label="Десты за период">
-                <div class="summary-table-head" aria-hidden="true"><span>ID</span><span>Dest</span><span>Создан</span><span>REG</span><span>FTD</span></div>
-                <div id="summary-destination-list"></div>
+              <div class="summary-table" role="table" aria-label="Десты за период">
+                <div class="summary-table-head" role="row">
+                  <span role="columnheader">ID</span><span role="columnheader">Dest</span>
+                  <span role="columnheader" aria-sort="descending"><button type="button" class="summary-sort" data-summary-sort="created_at">Создан</button></span>
+                  <span role="columnheader" aria-sort="none"><button type="button" class="summary-sort" data-summary-sort="reg_sum">REG</button></span>
+                  <span role="columnheader" aria-sort="none"><button type="button" class="summary-sort" data-summary-sort="ftd_sum">FTD</button></span>
+                </div>
+                <div id="summary-destination-list" role="rowgroup"></div>
               </div>
               <nav class="summary-pagination" aria-label="Страницы дестов">
                 <button class="secondary-button" id="summary-prev" type="button">Назад</button>
