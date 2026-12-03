@@ -100,6 +100,50 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(self.subject.db.execute("SELECT status FROM runs").fetchone()[0], "failed")
         self.assertFalse((self.subject.work / "READY").exists())
 
+    def fake_image_upload(self, storage):
+        def produce(name, args, validator=None, remote=None):
+            self.assertNotIn(remote, storage, "Existing image objects must never be overwritten")
+            item = {"name": name, "remote": remote, "size_bytes": 42,
+                    "sha256": "example-hash", "readback_verified_at": "example-time"}
+            storage[remote] = dict(item)
+            return item
+        return produce
+
+    def test_lost_image_cache_preserves_previously_referenced_objects(self):
+        images = [{"Id": "sha256:example", "RepoTags": ["example:latest"]}]
+        storage = {}
+        with patch.object(self.subject, "produce", side_effect=self.fake_image_upload(storage)):
+            self.subject.image_bundle(images)
+            previous = dict(storage)
+            self.subject.db.execute("DELETE FROM image_sets")
+            self.subject.db.commit()
+            self.subject.run_id = "second-run"
+            self.subject.image_bundle(images)
+        self.assertEqual(len(storage), 2)
+        self.assertTrue(all(storage[key] == value for key, value in previous.items()))
+
+    def test_verified_image_cache_reuses_its_exact_remote(self):
+        images = [{"Id": "sha256:example", "RepoTags": ["example:latest"]}]
+        storage = {}
+        with patch.object(self.subject, "produce", side_effect=self.fake_image_upload(storage)) as produce:
+            self.subject.image_bundle(images)
+            remote = next(iter(storage))
+            with patch.object(self.subject, "capture", return_value=b'{"Size":42}') as capture:
+                self.subject.image_bundle(images)
+            self.assertEqual(produce.call_count, 1)
+            self.assertIn(backup.REMOTE + remote, capture.call_args.args[0])
+        self.assertEqual(self.subject.files[-1]["remote"], remote)
+        self.assertTrue(self.subject.files[-1]["reused"])
+
+    def test_changed_cached_image_object_is_not_claimed_as_valid(self):
+        images = [{"Id": "sha256:example", "RepoTags": ["example:latest"]}]
+        with patch.object(self.subject, "produce", side_effect=self.fake_image_upload({})):
+            self.subject.image_bundle(images)
+        with patch.object(self.subject, "capture", return_value=b'{"Size":41}'):
+            with self.assertRaisesRegex(RuntimeError, "bundle size changed"):
+                self.subject.image_bundle(images)
+        self.assertEqual(self.subject.files, [])
+
 
 if __name__ == "__main__":
     unittest.main()

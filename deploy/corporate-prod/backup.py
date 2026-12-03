@@ -154,6 +154,25 @@ class Backup:
                 self.sqlite_excludes.extend(str(source).lstrip('/') + suffix for suffix in ('', '-wal', '-shm', '-journal'))
         return folder
 
+    def image_bundle(self, images):
+        image_refs = sorted({ref for i in images for ref in (i.get('RepoTags') or [i['Id']])})
+        image_set = hashlib.sha256(json.dumps([(i['Id'], sorted(i.get('RepoTags') or [])) for i in sorted(images, key=lambda i:i['Id'])]).encode()).hexdigest()
+        remote = 'images/' + image_set + '-' + self.run_id + '.tar.gz'
+        previous = self.db.execute('SELECT remote,size_bytes,sha256,verified_at FROM image_sets WHERE id=?', (image_set,)).fetchone()
+        if previous:
+            remote = previous[0]
+            # Refer only to an already read-back-verified immutable image bundle.
+            stat = json.loads(self.capture(self.rclone('lsjson', REMOTE + remote, '--stat')))
+            if stat.get('Size') != previous[1]:
+                raise RuntimeError('Previously verified image bundle size changed')
+            self.files.append({'name':'docker-images.tar.gz','remote':remote,'size_bytes':previous[1],'sha256':previous[2],'readback_verified_at':previous[3],'reused':True})
+        else:
+            import shlex
+            cmd = 'docker image save ' + ' '.join(shlex.quote(i) for i in image_refs) + ' | gzip -1'
+            item = self.produce('docker-images.tar.gz', ['nice', '-n', '19', 'bash', '-o', 'pipefail', '-c', cmd], ['tar', '-tzf', '-'], remote=remote)
+            self.db.execute('INSERT INTO image_sets VALUES (?,?,?,?,?)', (image_set,remote,item['size_bytes'],item['sha256'],item['readback_verified_at']))
+            self.db.commit()
+
     def run(self):
         try:
             if not CONFIG.is_file() or CONFIG.stat().st_mode & 0o077:
@@ -208,22 +227,7 @@ class Backup:
             exclude.extend('--exclude=' + path for path in self.sqlite_excludes)
             self.produce('host-files.tar.gz', ['tar', '--acls', '--xattrs', '--numeric-owner',
                 *exclude, '-C', '/', '-czf', '-', *paths], ['tar', '-tzf', '-'])
-            image_refs = sorted({ref for i in inventory['images'] for ref in (i.get('RepoTags') or [i['Id']])})
-            image_set = hashlib.sha256(json.dumps([(i['Id'], sorted(i.get('RepoTags') or [])) for i in sorted(inventory['images'], key=lambda i:i['Id'])]).encode()).hexdigest()
-            remote = 'images/' + image_set + '.tar.gz'
-            previous = self.db.execute('SELECT size_bytes,sha256,verified_at FROM image_sets WHERE id=?', (image_set,)).fetchone()
-            if previous:
-                # Refer only to an already read-back-verified immutable image bundle.
-                stat = json.loads(self.capture(self.rclone('lsjson', REMOTE + remote, '--stat')))
-                if stat.get('Size') != previous[0]:
-                    raise RuntimeError('Previously verified image bundle size changed')
-                self.files.append({'name':'docker-images.tar.gz','remote':remote,'size_bytes':previous[0],'sha256':previous[1],'readback_verified_at':previous[2],'reused':True})
-            else:
-                import shlex
-                cmd = 'docker image save ' + ' '.join(shlex.quote(i) for i in image_refs) + ' | gzip -1'
-                item = self.produce('docker-images.tar.gz', ['nice', '-n', '19', 'bash', '-o', 'pipefail', '-c', cmd], ['tar', '-tzf', '-'], remote=remote)
-                self.db.execute('INSERT INTO image_sets VALUES (?,?,?,?,?)', (image_set,remote,item['size_bytes'],item['sha256'],item['readback_verified_at']))
-                self.db.commit()
+            self.image_bundle(inventory['images'])
             manifest = {'run_id':self.run_id,'source':'task-manager-test/1000', 'deployment_mode':'production' if (DEPLOYMENT / 'ACTIVE').exists() else 'standby','created_utc':utc(),'databases':databases,'pg_version':self.capture(['docker','exec',PG,'postgres','--version']).decode().strip(),'files':list(self.files),'validation':{'all_objects_decrypted_and_sha256_verified':True,'pg_archives_fully_decoded':True,'actual_database_restore_performed':False},'recovery_key_host':'owner PC / Team-Activity-Prod-Recovery-20261203','retention_deletion':False}
             p = self.work / 'manifest.json'
             p.write_text(json.dumps(manifest, indent=2), encoding='utf-8')
