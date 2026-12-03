@@ -6,18 +6,19 @@
 Проверки и backup: [STATUS](STATUS.md). Тестовый @experementa1_bot сохранён отдельно;
 @testmaniken_bot относится к отдельной аналитике.
 
-25 ноября 2026 backend release `abf43b0` был ошибочно привязан к `@testmaniken_bot`:
-2 BDM и 8 баеров, общая команда, 16 связей. 28 ноября подтверждено, что этот бот
-выделен отдельной аналитике. Правильный тестовый вход Task Manager —
-`@experementa1_bot`; 28 ноября перенос выполнен и проверен на новом IP
-`45.89.106.75` с сохранением прежнего host key. Отдельная аналитика не изменялась.
-Реальные IDs находятся только в закрытом серверном CSV и PostgreSQL.
-Наблюдаемые проверки, paths и backup — [STATUS](STATUS.md).
+## Тестовый контур
 
-Активный тестовый запуск управляется private `task-manager-test.compose.json` и
-`task-manager-test.sh` на сервере. Имена services `kalisto-*` исторические: их
-реальный профиль сейчас Mephisto. Старые Task Manager services на токене
-`@testmaniken_bot` остановлены; не запускать их при обновлениях.
+С 3 декабря `@experementa1_bot` работает на корпоративной VM `task-manager-test`,
+профиль `mephisto`. Mini App https://task-manager-test.wisd.me/; SSH alias
+`task-manager-test`, user `ubuntu`, private Compose
+`/opt/task-manager-test/compose.private.json`, services `bot`, `web`, `worker`,
+`postgres`, `advertiser-sync`, БД `task_manager_staging_20261203`.
+Полная инструкция: [TEST_ENVIRONMENT](TEST_ENVIRONMENT.md).
+
+Прежний VPS выведен из тестового контура. Исторические service names `kalisto-*`,
+wrapper и старый общий Compose не использовать для текущего тестового запуска.
+`@testmaniken_bot` относится к отдельной аналитике; она сохранена только архивом.
+Реальные IDs и roster находятся в закрытой конфигурации и PostgreSQL, не в Git.
 
 ## Правила
 
@@ -87,7 +88,8 @@ revoked membership и failed outbox.
 
 Обязательны rehearsal миграции/roster на восстановленной staging-БД и проверка
 закрытого доступа перед переключением тестовых bot/web/worker. Использовать
-только Mephisto override Compose; не менять общий image tag остальных сервисов.
+активный cloud Compose из TEST_ENVIRONMENT; обновлять только затронутые сервисы
+тестового стенда, не менять production images.
 
 После активации buyer-режима нельзя просто откатить web к версии, которая не
 проверяет `access_kind` и policy: она снова откроет бизнес-функции баерам. При

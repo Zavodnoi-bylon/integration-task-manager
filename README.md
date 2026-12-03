@@ -1,5 +1,16 @@
 # Integration Task Manager
 
+## Текущий тестовый стенд
+
+`@experementa1_bot` работает в корпоративном облаке на VM `task-manager-test`,
+профиль `mephisto`, Mini App https://task-manager-test.wisd.me/.
+SSH alias `task-manager-test`, user `ubuntu`; deployment `/opt/task-manager-test`,
+private Compose `compose.private.json`, БД `task_manager_staging_20261203`.
+Адреса, команды и восстановление: [TEST_ENVIRONMENT](docs/TEST_ENVIRONMENT.md).
+Прежний VPS выведен из тестового контура. Отдельная test analytics `@testmaniken_bot`
+сохранена архивом без запуска. Локальные compose-примеры ниже — отдельные ручные
+эксперименты, а не инструкция управления действующим тестовым ботом.
+
 Два Telegram-бота для единого тикетного процесса технической команды:
 `Kalisto` и `Mephisto`. Рабочий интерфейс — Telegram Mini App: клиент создаёт
 тикет и ведёт публичный диалог, технарь добавляет внутренние заметки и меняет статус.

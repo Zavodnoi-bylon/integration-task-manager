@@ -1,4 +1,17 @@
 # Проверенное состояние — 3 декабря 2026
+
+## Текущий тестовый бот — корпоративное облако
+
+`@experementa1_bot`, profile mephisto: VM `task-manager-test`,
+https://task-manager-test.wisd.me/. SSH alias `task-manager-test`, user ubuntu;
+deployment `/opt/task-manager-test`, private `compose.private.json`, БД
+`task_manager_staging_20261203`. Пять сервисов running/restarts=0, PG/web/worker
+healthy при проверке 3 декабря. Владелец подтвердил открытие бота и сводки.
+Прежний VPS выведен из тестового контура; полный recovery archive на этой VM
+`/opt/test-server-rescue/20261203`, VERIFIED.json от 08:28 МСК. Все 10 SHA256,
+восстановление обеих БД и 27 count/hash проверок прошли. Test analytics только архивом.
+Текущая инструкция: [TEST_ENVIRONMENT](TEST_ENVIRONMENT.md). Записи старых staging
+выпусков ниже — история, не адреса и команды для текущей эксплуатации.
 ## Сортировка сводки Mephisto — production, 3 декабря
 
 Code b51c187, image dest-bot-miniapp:20261203-summary-sort-b51c187. Нажатие на
@@ -415,7 +428,9 @@ Source: `/home/teamactivity/integration-task-manager/releases/20261128Tapproved-
 analytics handoff параметры сохранены. Откат не должен снимать gate или возвращать
 buyer полный интерфейс. Git push не выполнялся.
 
-## Исправление назначения тестового бота — 28 ноября 2026
+## История: исправление назначения тестового бота — 28 ноября 2026
+
+> Прежняя площадка выведена из тестового контура 3 декабря. Для текущей работы читать [TEST_ENVIRONMENT](TEST_ENVIRONMENT.md).
 
 Пользовательская проверка выявила неверный выбор Telegram-бота в выпуске 25 ноября:
 `@testmaniken_bot` используется отдельной аналитической Mini App, а Task Manager

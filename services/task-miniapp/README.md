@@ -1,5 +1,11 @@
 # dest_bot Mini App
 
+Текущий тестовый Task Manager — `@experementa1_bot` в корпоративном облаке,
+VM `task-manager-test`, профиль `mephisto`, https://task-manager-test.wisd.me/.
+Инструкция активного deployment: [TEST_ENVIRONMENT](../../docs/TEST_ENVIRONMENT.md).
+Этот каталог входит в канонический Integration Task Manager. Описание отдельного
+прототипа ниже историческое; его локальный Compose не управляет cloud-стендом.
+
 Экспериментальный Telegram Mini App transport для Integration Task Manager.
 
 Репозиторий содержит только интерфейс Mini App, HTTP/auth boundary, контракты,
