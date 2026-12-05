@@ -1080,7 +1080,7 @@ warnings только при неоднозначности URL или tracking-
 
 Это пример схемы, не данные оффера. Извлекай значения только из сообщения клиента.
 Не возвращай `naming`: итоговую строку собирает backend в порядке Advertiser |
-Product | Source | GEO | Approach | Rate | CAP | дополнительный Landing name.
+Product | Source | Approach | GEO | Rate | CAP | дополнительный Landing name.
 
 - `product`: настоящий продукт/бренд, даже если Advertiser — трейдер. Если продукт
   не указан, верни null: backend подставит название выбранного Advertiser.

@@ -90,7 +90,7 @@ def parse_mephisto_results(
             cap_text = f"cap {cap} FTD {cap_mode}"
         else:
             raise DestinationContractError("Invalid trusted CAP", code="invalid_naming_components")
-        parts = [advertiser_component, product, source, geo, approach, rate_text, cap_text]
+        parts = [advertiser_component, product, source, approach, geo, rate_text, cap_text]
         landing = _component(row["landing_name"], "landing_name", limit=128)
         if landing:
             parts.append(landing)

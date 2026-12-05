@@ -38,7 +38,7 @@ class NewAdvertiserPassthroughTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.services.destination_service.validate_destination_url", side_effect=AssertionError("must not validate new advertiser tracking")):
             result = await self.format()
         self.assertEqual(result.results[0].url, ORIGINAL)
-        self.assertEqual(result.results[0].naming, "New Trader | Example | FB | IN | Slots | 15$ | cap 50 FTD lifetime")
+        self.assertEqual(result.results[0].naming, "New Trader | Example | FB | Slots | IN | 15$ | cap 50 FTD lifetime")
         self.assertEqual(result.results[0].warnings, ())
         context = json.loads(self.requests[0]["messages"][1]["content"].split("SERVER_CONFIG_JSON:\n", 1)[1])
         self.assertEqual(context["destination_url_policy"], "source_passthrough")

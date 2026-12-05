@@ -1152,7 +1152,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         gateway=PostgresMiniAppGateway(self.db,profile_key='mephisto',profile_name='Mephisto',advertiser_catalog=EmptyCatalog(),postback_service=EmptyPostbacks())
         detail=await gateway.get_ticket_view(profile_key='mephisto',actor=Actor(200,'Tech','technician'),ticket_id=created.ticket_id)
         self.assertEqual(detail.destination_results[0].url,original)
-        self.assertEqual(detail.destination_results[0].naming,'New Trader | Example | FB | IN | Slots | 15$ | cap 50 FTD lifetime')
+        self.assertEqual(detail.destination_results[0].naming,'New Trader | Example | FB | Slots | IN | 15$ | cap 50 FTD lifetime')
         self.assertTrue(detail.new_advertiser)
         self.assertEqual(detail.important_comment,'Test registration first')
 

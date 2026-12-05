@@ -9,7 +9,7 @@ FB / ASO / своё значение и Slots / Crash / своё значени�
 переключателем. Значения и признаки ручного выбора сохраняются в черновике.
 
 OR возвращает типизированные компоненты, backend собирает название:
-Advertiser | Product | Source | GEO | Approach | Rate | CAP | optional Landing.
+Advertiser | Product | Source | Approach | GEO | Rate | CAP | optional Landing.
 Без Product берётся выбранный Advertiser. Приоритет Source/Approach: ручной выбор,
 явные данные оффера, затем FB/Slots. Пропущенные GEO/ставка/валюта блокируют создание;
 URL проходит прежние проверки статических параметров, advertiser tail и tracking.

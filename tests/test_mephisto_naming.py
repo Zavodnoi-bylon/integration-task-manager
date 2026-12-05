@@ -27,7 +27,7 @@ class MephistoNamingTests(unittest.TestCase):
         result = parse(extraction(destination_url="https://wrong.test/changed", warnings=["unresolved_tracking_placeholder"]), source_urls=(original,))[0]
         self.assertEqual(result.url, original)
         self.assertEqual(result.warnings, ())
-        self.assertIn(" | FB | BR | Slots | ", result.naming)
+        self.assertIn(" | FB | Slots | BR | ", result.naming)
 
     def test_source_passthrough_does_not_hide_missing_naming_fields_or_results(self):
         with self.assertRaises(DestinationContractError) as caught:
@@ -37,18 +37,29 @@ class MephistoNamingTests(unittest.TestCase):
             parse(extraction(), source_urls=("https://example.test/1", "https://example.test/2"))
         self.assertEqual(caught.exception.code, "destination_result_count_mismatch")
 
+    def test_source_and_approach_stay_adjacent_for_every_landing(self):
+        rows = [extraction(product="TigerX", rate_value="15", landing_name=label)
+                for label in (None, "REG", "Wheel")]
+        result = parse_mephisto_results(
+            json.dumps({"results": rows}), advertiser="Reconnect", cap=100,
+            cap_mode="lifetime", preferences={},
+        )
+        base = "Reconnect | TigerX | FB | Slots | BR | 15$ | cap 100 FTD lifetime"
+        self.assertEqual([item.naming for item in result],
+                         [base, base + " | REG", base + " | Wheel"])
+
     def test_product_fallback_and_all_required_components(self):
         result = parse(extraction())[0]
-        self.assertEqual(result.naming, "Trader | Trader | FB | BR | Slots | 16$ | cap 30 FTD lifetime")
+        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | BR | 16$ | cap 30 FTD lifetime")
 
     def test_explicit_product_and_extracted_exceptions_beat_defaults(self):
         result = parse(extraction(product="1win", source="ASO", approach="Crash"))[0]
-        self.assertEqual(result.naming, "Trader | 1win | ASO | BR | Crash | 16$ | cap 30 FTD lifetime")
+        self.assertEqual(result.naming, "Trader | 1win | ASO | Crash | BR | 16$ | cap 30 FTD lifetime")
 
     def test_manual_choices_override_extraction(self):
         result = parse(extraction(product="1win", source="FB", approach="Slots"),
                        {"source": "ASO", "approach": "Custom approach", "source_override": True, "approach_override": True})[0]
-        self.assertIn(" | ASO | BR | Custom approach | ", result.naming)
+        self.assertIn(" | ASO | Custom approach | BR | ", result.naming)
 
     def test_landing_is_optional_and_rate_does_not_lose_integer_zeroes(self):
         result = parse(extraction(rate_value="100.00", currency="EUR", landing_name="reg"))[0]
