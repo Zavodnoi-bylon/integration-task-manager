@@ -9,6 +9,34 @@
 
 # Проверенное состояние — 3 декабря 2026
 
+## Порядок нейминга Mephisto — 5 декабря 2026, production
+
+Code `b14bd46`: новый порядок Advertiser | Product | Source | Approach | GEO |
+Rate | CAP | optional Landing. Сборка детерминирована backend; модель возвращает
+прежние компоненты. Ручные source/approach, fallback продукта, CAP, дополнительные
+метки лендингов и валидация URL сохранены. Прежние тикеты не переписываются.
+
+Обновлён только `mephisto-web` на корпоративной VM task-manager-test; остальные
+11 контейнеров не пересоздавались. Image `dest-bot-miniapp:20261205-mephisto-naming-order`,
+immutable ID `sha256:d7550dec7cc07b0ec3c94eabc6486e576831a1b8fb618c3dfc2faea6c94af405`.
+Health healthy, restarts0, ошибок запуска0; публичные Mephisto/Kalisto HTTP200.
+Live parser без OR/создания тикета дал точный пример Reconnect | TigerX | FB |
+Slots | BR | 15$ | cap 100 FTD lifetime.
+
+Пройдены 40 root naming/URL/service tests, 195 Mini App tests и Ruff сборщика/
+регрессии. pip-audit: 22 runtime dependencies, уязвимостей0. PostgreSQL integration
+не запускалась: схема и SQL не менялись, обновлён только ожидаемый нейминг её теста.
+Исторические три Ruff замечания в двух больших тестовых файлах остались прежними.
+
+Код: `releases/20261205Tmephisto-naming-b14bd46` под
+`/home/teamactivity/integration-task-manager`. Проверки/receipt/backup runtime:
+`/opt/team-activity-prod/build/naming-20261205/{TESTS.json,dependency-audit.json,DEPLOYED.json,compose.before.private.json}`.
+Для отката вернуть только image `mephisto-web` к прежнему
+`sha256:94f72b23df0dab5db50d104f1c4313a7d3d4731027a1566302f039854006ad8a`
+и пересоздать этот сервис через active private Compose. БД отката не требует.
+Карта сборки: [MEPHISTO_NAMING](MEPHISTO_NAMING.md). Git push не выполнялся.
+
+
 ## Текущий тестовый бот — корпоративное облако
 
 `@experementa1_bot`, profile mephisto: VM `task-manager-test`,
