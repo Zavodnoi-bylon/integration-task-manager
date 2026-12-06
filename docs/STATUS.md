@@ -9,6 +9,24 @@
 
 # Проверенное состояние — 3 декабря 2026
 
+## Kalisto: вход в Explorer отключён — 6 декабря 2026
+
+По запросу владельца в production `kalisto-web` обнулены URL/issuer/bot UUID/
+profile ID/signing secret/allowlist/compact URL для Explorer, compact flag=false.
+Пустой `links` в /api/me скрывает кнопку в существующем UI; handoff без настройки
+возвращает404. Это runtime configuration change: код/image/БД не менялись.
+Перезапущен только kalisto-web; остальные11 контейнеров не пересоздавались.
+Healthy/restarts0, ошибок запуска0, публичный /kalisto/ HTTP200.
+
+До изменения прошли3 штатных изолированных API-теста analytics и проверки для
+ролей client/technician/admin: links пуст, compact=false, handoff404. Реальный
+container env проверен без вывода значений секретов. Активная конфигурация:
+`/opt/team-activity-prod/compose.private.json`; при будущих обновлениях сохранять
+analytics отключённой для Kalisto. Backup/receipt:
+`/opt/team-activity-prod/changes/kalisto-disable-explorer-20261206/`.
+Mephisto Explorer integration этим изменением не затронута.
+
+
 ## Порядок нейминга Mephisto — 5 декабря 2026, production
 
 Code `b14bd46`: новый порядок Advertiser | Product | Source | Approach | GEO |
