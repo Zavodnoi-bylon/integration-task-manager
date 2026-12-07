@@ -9,11 +9,17 @@
 
 # Проверенное состояние — 3 декабря 2026
 
-## Mephisto: исправление составной заглушки tag подготовлено — 7 декабря 2026
+## Mephisto: составная заглушка tag исправлена — 7 декабря 2026
 
-Code `9304a0e`, production ещё не обновлён: автоматическая проверка требует
-отдельного подтверждения владельца на исправляющий релиз. Текущий web image
-285170ded065... остаётся прежним. Диагностика отказов из формы и черновика:
+Code `9304a0e`: production обновлён после отдельного подтверждения владельца;
+финальная проверка 7 декабря 19:28 МСК. Image
+`dest-bot-miniapp:20261207-mephisto-composite-fix`, ID
+`sha256:e3f98f84ea2fd841e1c25db6360781abaafcfcd2101afe17ab9675c6addbe66b`.
+Только mephisto-web пересоздан; остальные14контейнеров неизменны.
+Healthy/restarts0/startup errors0; публичный Chrome видит свежий app.js
+ad3239888b7c, CSS/JS сверены с runtime, origin HTTP200 и FAQ проверены.
+
+Диагностика отказов из формы и черновика:
 OR оставляет `{SUB1}` внутри составного `tag`, предупреждение
 `unresolved_composite_placeholder`; backend отклоняет `mephisto_tracking_warning`.
 
@@ -720,3 +726,10 @@ source links и runtime selection. Миграции `0018–0019` и польз�
 В production режим баеров/закрытая выдача доступа ещё не внедрён. Публикация коммитов в
 GitHub в рамках данного выпуска не выполнялась; production собран из локального
 зафиксированного `a61847d`.
+
+Composite-fix release archive:
+`/home/teamactivity/integration-task-manager/releases/20261207Tmephisto-composite-9304a0e/`.
+Backup/receipts `/opt/team-activity-prod/build/composite-fix-20261207/`:
+DEPLOYED.json, PUBLIC_VERIFIED.json, PUBLIC_BROWSER.json, TESTS.json, REAL_CASE.json,
+compose.before.private.json (secret; не выводить). Rollback — только mephisto-web
+image285170ded065... из DEPLOYED.json, затем recreate этого сервиса; БД не откатывать.
