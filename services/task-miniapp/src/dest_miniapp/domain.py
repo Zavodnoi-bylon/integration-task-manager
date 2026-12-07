@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from .models import Actor
+from .review_reminders import first_review_reminder, review_reminder_key
 
 
 TicketType = Literal["general", "destination"]
@@ -129,7 +129,7 @@ def plan_transition(
         _require_staff(actor)
         _require(ticket.ticket_type == "general" and ticket.status == "open")
         cycle = ticket.review_cycle + 1
-        reminder_at = _next_moscow_noon(now)
+        reminder_at = first_review_reminder(now)
         return TransitionPlan(
             new_status="review",
             review_cycle=cycle,
@@ -148,7 +148,7 @@ def plan_transition(
                 ),
                 NotificationIntentDraft(
                     NotificationKind.AUTHOR_REVIEW_REMINDER,
-                    f"ticket:{ticket.ticket_id}:review:{cycle}:reminder",
+                    review_reminder_key(ticket.ticket_id, cycle, reminder_at),
                     ticket.author_telegram_user_id,
                     due_at=reminder_at,
                     review_cycle=cycle,
@@ -314,12 +314,3 @@ def _require_reason(reason: str | None) -> str:
     if not reason:
         raise ReasonRequired("public reason is required")
     return reason
-
-
-def _next_moscow_noon(now: datetime) -> datetime:
-    if now.tzinfo is None:
-        raise ValueError("now must be timezone-aware")
-    moscow = ZoneInfo("Europe/Moscow")
-    local_now = now.astimezone(moscow)
-    tomorrow = local_now.date() + timedelta(days=1)
-    return datetime.combine(tomorrow, time(hour=12), tzinfo=moscow)

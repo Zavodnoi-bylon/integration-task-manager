@@ -40,7 +40,7 @@ def ticket(
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_staff_submits_general_for_review_and_schedules_next_noon(self) -> None:
+    def test_staff_submits_review_and_schedules_morning_after_full_day(self) -> None:
         plan = plan_transition(
             ticket(), action=WorkflowAction.SUBMIT_REVIEW, actor=TECH, now=NOW
         )
@@ -54,7 +54,7 @@ class WorkflowTests(unittest.TestCase):
             ],
         )
         reminder = plan.notifications[1]
-        self.assertEqual(reminder.due_at.isoformat(), "2026-11-05T12:00:00+03:00")
+        self.assertEqual(reminder.due_at.isoformat(), "2026-11-06T11:00:00+03:00")
         self.assertIn("review:1:reminder", reminder.dedup_key)
 
     def test_new_review_cycle_gets_another_deduplicated_reminder(self) -> None:
