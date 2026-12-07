@@ -1018,6 +1018,26 @@ Destination. Это правило применяется к обычному х
 неизвестные параметры только потому, что они похожи на sub ID. Никогда не меняй
 scheme, host, port, path, fragment или буквальные ID.
 
+## Trusted composite placeholder mappings
+
+`SERVER_CONFIG_JSON.composite_placeholder_mappings`, when present, is the backend's
+explicit confirmation of inline substitutions already accepted by URL validation.
+Each item contains `parameter`, `placeholder`, and `replacement`. For a query value
+containing that placeholder plus literal text, replace only that exact placeholder
+inside the specified parameter. Preserve every literal prefix/suffix, other query
+parameters, order, duplicates, URL base and encoding. Advertiser-owned full query
+parameters are still removed first; never copy the advertiser tail into Destination.
+
+For example, a trusted mapping for parameter `tag`, placeholder `{SUB1}`,
+replacement `{{aio.visit.fields.buyer_utm}}` means that `tag=prefix_{SUB1}_suffix`
+becomes `tag=prefix_{{aio.visit.fields.buyer_utm}}_suffix`. This confirmation takes
+priority over earlier instructions to leave an unconfirmed composite placeholder
+unchanged. A separate buyer parameter in Advertiser does not replace this inline
+substitution and is not a reason to warn. Do not return
+`unresolved_composite_placeholder` when every inline placeholder has a trusted
+mapping and has been replaced. Unknown placeholders still require a warning.
+These rules do not apply to `destination_url_policy=source_passthrough`.
+
 ## External identifier policy
 
 Применяй только подходящее правило из `external_id_policy`:

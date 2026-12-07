@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -232,7 +233,7 @@ def create_app(
             status, code = 502, "processing_result_invalid"
             detail = "Сервис обработки вернул некорректный результат. Тикет не создан. Данные остались в форме. Передайте ошибку технарю."
         # Only fixed categories and field names: never log the offer, URL, token or raw exception.
-        logging.getLogger(__name__).warning("destination_rejected profile=%s category=%s missing_fields=%s", settings.profile_key, code, ",".join(fields) or "none")
+        logging.getLogger(__name__).warning("destination_rejected profile=%s category=%s reason_code=%s missing_fields=%s", settings.profile_key, code, exc.code if re.fullmatch(r"[a-z_]{1,64}", exc.code) else "unknown", ",".join(fields) or "none")
         return _error_response(status, detail, code=code, missing_fields=list(fields), **({"draft_version": exc.draft_version} if getattr(exc,"draft_version",None) is not None else {}))
 
     @app.exception_handler(LandingInputError)

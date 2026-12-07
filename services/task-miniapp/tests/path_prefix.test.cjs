@@ -40,3 +40,17 @@ for(const prefix of ['', '/kalisto', '/mephisto']){
   assert.equal(writes[0]['Idempotency-Key'],writes[1]['Idempotency-Key']);
  });
 }
+
+for(const endpoint of ['/api/tickets','/api/drafts/7/submit']){
+ test('non-JSON server failure preserves the request identity and explains the next step: '+endpoint,async()=>{
+  const {app,setFetch}=harness('/mephisto'),keys=[];
+  setFetch(async(url,options)=>{keys.push(options.headers['Idempotency-Key']);return {ok:false,status:502,json:async()=>{throw new SyntaxError('HTML upstream error')}};});
+  for(let i=0;i<2;i++)await assert.rejects(app.api(endpoint,{method:'POST',body:{type:'destination',body:'Source'}}),error=>{
+   assert.equal(error.status,502);
+   assert.match(error.message,/\u0414\u0430\u043d\u043d\u044b\u0435/);
+   assert.match(error.message,/\u0442\u0435\u0445\u043d\u0430\u0440\u044e/);
+   return true;
+  });
+  assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);
+ });
+}

@@ -14,6 +14,7 @@ from app.services.destination_contract import (
     DestinationContractError,
     DestinationResultItem,
     extract_source_urls,
+    composite_placeholder_mappings,
     parse_model_results,
     render_results,
     validate_destination_url,
@@ -230,6 +231,12 @@ class DestinationService:
             if server_namings is not None:
                 raise ValueError("Naming modes cannot be combined")
             advertiser_context["naming_preferences"] = naming_preferences
+        if not preserve_source_urls:
+            composite_mappings = composite_placeholder_mappings(
+                extract_source_urls(source_body), advertiser_url_parameters=url_parameters,
+            )
+            if composite_mappings:
+                advertiser_context["composite_placeholder_mappings"] = composite_mappings
         if preserve_source_urls:
             advertiser_context["destination_url_policy"] = "source_passthrough"
         messages = [

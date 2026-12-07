@@ -2034,6 +2034,9 @@
     }
     if (!response.ok) {
       let detail = "Ошибка запроса";
+      if (response.status >= 500 && options.method === "POST" && /^\/api\/(tickets|drafts\/\d+\/submit)$/.test(path)) {
+        detail = "Сервер вернул ошибку без подробностей. Данные остались в форме. Сообщите технарю.";
+      }
       let data = {};
       try { data = await response.json(); detail = humanError(data.detail); } catch (_) { /* empty */ }
       if (!options.skipSessionRecovery && !path.startsWith("/api/session") && (response.status === 401 || (response.status === 403 && data.detail === "invalid CSRF token"))) {

@@ -292,6 +292,31 @@ def _has_continuation_advertiser_tail(url_parameters: str) -> bool:
     return clean.startswith(("_", "-", "."))
 
 
+def composite_placeholder_mappings(
+    source_urls: tuple[str, ...], *, advertiser_url_parameters: str = "",
+) -> list[dict[str, str]]:
+    """Expose only inline replacements already accepted by the URL validator."""
+    owned = advertiser_owned_parameters(advertiser_url_parameters)
+    mappings = []
+    seen = set()
+    for url in source_urls:
+        for parameter, value in parse_qsl(urlsplit(url).query, keep_blank_values=True):
+            if parameter.casefold() in owned or _EXACT_RAW_PLACEHOLDER_RE.fullmatch(value):
+                continue
+            for match in _RAW_PLACEHOLDER_RE.finditer(value):
+                placeholder = match.group()
+                replacements = _allowed_values(placeholder) - {placeholder}
+                if len(replacements) != 1:
+                    continue
+                replacement = next(iter(replacements))
+                key = (parameter, placeholder, replacement)
+                if key not in seen:
+                    seen.add(key)
+                    mappings.append({"parameter": parameter, "placeholder": placeholder,
+                                     "replacement": replacement})
+    return mappings
+
+
 def contains_external_id(url: str) -> bool:
     return bool(_EXTERNAL_ID_RE.search(url))
 
