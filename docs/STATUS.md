@@ -25,7 +25,26 @@
 Runtime dependency audit: 22 entries, известных уязвимостей0; собственный
 пакет dest-bot-miniapp отсутствует в PyPI и проверен тестами, не vulnerability DB.
 Визуальный просмотр локального HTML не выполнен: browser policy запрещает file://.
-Обновление production ещё не выполнено на момент этого коммита.
+Production обновлён 7 декабря 2026; финальная проверка 17:58 МСК.
+Code `0b830f5`, image `dest-bot-miniapp:20261207-mephisto-offer-options`,
+ID `sha256:285170ded0650355dcc55e6184a5daf7a946f80c392f3e3312a29b2113ff1c44`.
+Пересоздан только `mephisto-web`; остальные 14 контейнеров не менялись.
+Healthy/restarts0/startup errors0. Обычный Chrome открыл публичный Mini App;
+4 checkbox в двух формах присутствуют и выключены по умолчанию. Asset versions
+JS/CSS совпали с файлами контейнера; origin HTTP200 и новая FAQ проверены.
+Прямой Python HTTP к внешнему адресу блокируется Cloudflare1010; это не ошибка
+Mini App: публичная страница проверена обычным браузером, без обхода авторизации.
+Реальный OR smoke на вымышленном оффере без ставки/GEO прошёл до выпуска:
+`Synthetic | Synthetic | FB | Slots | MULTIGEO | cap 50 FTD lifetime`;
+ссылка сохранена, тестовых тикетов в production не создавалось.
+
+Receipt/tests/backup/rollback image: `/opt/team-activity-prod/build/offer-options-20261207/`.
+`DEPLOYED.json`, `PUBLIC_VERIFIED.json`, `PUBLIC_BROWSER.json`, `TESTS.json`,
+`MODEL_SMOKE.json`, `dependency-audit.json`; private Compose backup
+`compose.before.private.json` (не выводить содержимое). Для отката вернуть только
+image mephisto-web к `sha256:d7550dec7cc07b0ec3c94eabc6486e576831a1b8fb618c3dfc2faea6c94af405`
+и пересоздать только этот сервис через active private Compose. БД не откатывать.
+Архив исходников: `/home/teamactivity/integration-task-manager/releases/20261207Tmephisto-offer-options-0b830f5/`.
 
 ## Kalisto: вход в Explorer отключён — 6 декабря 2026
 
