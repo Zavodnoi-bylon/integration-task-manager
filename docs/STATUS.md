@@ -9,6 +9,43 @@
 
 # Проверенное состояние — 3 декабря 2026
 
+## Ежедневные напоминания о проверке — 7 декабря 2026, 22:25 МСК
+
+Code `feffe9c`, production обновлён для Kalisto и Mephisto. После больше24часов
+в статусе review напоминание автору назначается на11:00 Europe/Moscow и затем
+повторяется ежедневно, пока задача не принята или не возвращена. Новый цикл
+проверки начинает ожидание суток заново. Немедленный пуш при передаче на проверку
+сохранён. Подробнее: [DAILY_REVIEW_REMINDERS](DAILY_REVIEW_REMINDERS.md).
+
+Обновлены только четыре сервиса: kalisto-web, mephisto-web и два Mini App worker.
+Images: web Kalisto c7647a52c7ac..., web Mephisto beb253a7c858..., общий worker
+ af9c23afe52f... (полные immutable IDs в DEPLOYED.json). Остальные11контейнеров
+не менялись. Frontend hashes и все настройки, включая Kalisto Explorer=off,
+сохранены. Схема БД не менялась. Fresh consistent dump перед переключением:
+`/opt/team-activity-prod/build/daily-review-reminders-20261207/predeploy-20261207T192344Z.dump`.
+
+200 unit/API +59 реальных PostgreSQL integration, Ruff; восстановление dump
+в отдельный PG с точным digest тикетов. В копии перехвачены6напоминаний первое
+утро и9второе, повтор в тот же день0, после принятия0. Реальных Telegram-запросов
+в тестах0. Dependency sets всех3runtime совпали с сегодняшним аудитом22/0vulns.
+
+В production сохранена sent-история,3прежних pending напоминания отключены,
+9текущих review-циклов подключены к расписанию. На8декабря11:00МСК назначено
+3Kalisto+3Mephisto, на9декабря11:00МСК ещё1Kalisto+2Mephisto. Затем ежедневно.
+LIVE_VERIFIED: legacy pending0/bad age or time0/missing schedule0/duplicate days0;
+production tickets digest не изменился. Четыре сервиса healthy/restarts0/errors0,
+обе страницы origin HTTP200. Это проверенное расписание; первые реальные
+утренние доставки на момент выпуска ещё не наступили.
+
+Runbook/receipts/backup/rollback:
+`/opt/team-activity-prod/build/daily-review-reminders-20261207/` — DEPLOYED.json,
+SEED_APPLIED.json, LIVE_VERIFIED.json, RESTORE_VERIFIED.json, TESTS.json,
+DEPENDENCIES.json, compose.before.private.json (secret; не печатать).
+Для отката вернуть предыдущие четыре image из DEPLOYED.json и пересоздать только
+эти сервисы; всю БД поверх новых задач не восстанавливать. Дневные queued записи
+совместимы со старым worker, но он отправит их однократно.
+Source archive:
+`/home/teamactivity/integration-task-manager/releases/20261207Tdaily-review-reminders-feffe9c/`.
 ## Mephisto: составная заглушка tag исправлена — 7 декабря 2026
 
 Code `9304a0e`: production обновлён после отдельного подтверждения владельца;
