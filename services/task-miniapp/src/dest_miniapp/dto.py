@@ -246,6 +246,8 @@ class MephistoNamingInput(StrictInput):
     approach: str = Field(default="Slots", min_length=1, max_length=128)
     source_override: StrictBool = False
     approach_override: StrictBool = False
+    no_rate: StrictBool = False
+    multigeo: StrictBool = False
 
     @field_validator("source", "approach")
     @classmethod
@@ -304,6 +306,8 @@ class DestinationFormState(StrictInput):
     approach_choice: Literal["Slots", "Crash", "custom"] = "Slots"
     approach_custom: str = Field(default="", max_length=128)
     approach_override: StrictBool = False
+    no_rate: StrictBool = False
+    multigeo: StrictBool = False
 
 
 class FormDraftSaveInput(StrictInput):

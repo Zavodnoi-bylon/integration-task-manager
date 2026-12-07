@@ -86,6 +86,8 @@ class MephistoNamingOptions:
     approach: str = "Slots"
     source_override: bool = False
     approach_override: bool = False
+    no_rate: bool = False
+    multigeo: bool = False
 
 
 @dataclass(frozen=True)
@@ -623,6 +625,12 @@ def _payload_hash(command: object) -> str:
     raw.pop("source_draft", None)
     if raw.get("mephisto_naming") is None:
         raw.pop("mephisto_naming", None)
+    # Unselected new options preserve fingerprints issued before this upgrade.
+    preferences = raw.get("mephisto_naming")
+    if isinstance(preferences, dict):
+        for option in ("no_rate", "multigeo"):
+            if preferences.get(option) is False:
+                preferences.pop(option)
     actor = raw.pop("actor", None)
     if actor is not None:
         raw["actor_telegram_user_id"] = actor["telegram_user_id"]

@@ -8,7 +8,8 @@ from dest_miniapp.dto import DestinationFormState, FormDraftSaveInput
 class FormStateTests(unittest.TestCase):
     def test_raw_partial_values_and_full_ui_landing_label_are_preserved(self):
         raw = {'cap': '0', 'rate': '-1', 'landings': [{'label': 'L' * 512, 'url': ''}],
-               'source_choice': 'custom', 'source_custom': '', 'source_override': True}
+               'source_choice': 'custom', 'source_custom': '', 'source_override': True,
+               'no_rate': True, 'multigeo': True}
         saved = DestinationFormState.model_validate(raw).model_dump()
         for key, value in raw.items():
             self.assertEqual(saved[key], value)

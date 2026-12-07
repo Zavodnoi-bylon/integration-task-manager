@@ -148,6 +148,12 @@ input:disabled { color: var(--muted); background: #191a1d; }
 .type-switch span { display: block; padding: 11px 8px; border-radius: 11px; color: var(--muted); text-align: center; font-weight: 700; }
 .type-switch input:checked + span { color: #fff; background: var(--surface-2); }
 .cap-mode-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mephisto-offer-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.mephisto-offer-options label { position: relative; min-width: 0; cursor: pointer; }
+.mephisto-offer-options input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.mephisto-offer-options span { display: block; padding: 10px 8px; border: 1px solid var(--line); border-radius: 12px; text-align: center; font-size: 13px; line-height: 1.3; }
+.mephisto-offer-options input:checked + span { border-color: var(--accent); background: rgba(255, 106, 42, .16); color: var(--text); }
+.mephisto-offer-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mephisto-choice-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .mephisto-choice-fieldset legend { margin-bottom: 7px; }
 .mephisto-choice-row { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: stretch; gap: 6px; min-width: 0; }

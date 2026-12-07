@@ -46,23 +46,34 @@ def parse_mephisto_results(
     default_approach = _component(preferences.get("approach", "Slots"), "approach", limit=128)
     if not default_source or not default_approach:
         raise DestinationContractError("Source and approach are required", code="invalid_naming_components")
+    no_rate = preferences.get("no_rate") is True
+    multigeo = preferences.get("multigeo") is True
+    ignored_fields = set()
+    if no_rate:
+        ignored_fields.update(("rate_value", "currency"))
+    if multigeo:
+        ignored_fields.add("geo")
+    required_fields = _FIELDS - ignored_fields
     prepared = []
     missing_fields: list[str] = []
     for row in payload["results"]:
-        if not isinstance(row, dict) or set(row) != _FIELDS:
+        if not isinstance(row, dict) or set(row) - _FIELDS or required_fields - set(row):
             raise DestinationContractError("Invalid extraction result shape", code="invalid_model_shape")
-        geo = _component(row["geo"], "geo", limit=128)
-        currency = _component(row["currency"], "currency", limit=32)
+        geo = "MULTIGEO" if multigeo else _component(row["geo"], "geo", limit=128)
+        currency = None if no_rate else _component(row["currency"], "currency", limit=32)
         rate = None
-        value = row["rate_value"]
-        if not isinstance(value, bool) and isinstance(value, (str, int, float)):
+        value = row.get("rate_value")
+        if not no_rate and not isinstance(value, bool) and isinstance(value, (str, int, float)):
             try:
                 rate = Decimal(str(value))
                 if not rate.is_finite() or rate <= 0 or rate > Decimal("99999999999999.9999") or rate.as_tuple().exponent < -4:
                     rate = None
             except InvalidOperation:
                 pass
-        for name, present in (("GEO", geo), ("ставка", rate), ("валюта", currency)):
+        required = [("GEO", geo)]
+        if not no_rate:
+            required.extend((("ставка", rate), ("валюта", currency)))
+        for name, present in required:
             if not present and name not in missing_fields:
                 missing_fields.append(name)
         prepared.append((row, geo, currency, rate))
@@ -80,17 +91,23 @@ def parse_mephisto_results(
         approach = {"slots": "Slots", "crash": "Crash"}.get(approach.casefold(), approach)
         if row["warnings"] and source_urls is None:
             raise DestinationContractError("Destination needs tracking review", code="mephisto_tracking_warning")
-        assert rate is not None and currency is not None and geo is not None
-        number = format(rate.normalize(), "f")
-        currency = {"USD": "$", "EUR": "€", "RUB": "₽", "GBP": "£"}.get(currency.upper(), currency)
-        rate_text = f"{number}{currency}" if currency in {"$", "€", "₽", "£"} else f"{number} {currency}"
+        assert geo is not None
+        rate_text = None
+        if not no_rate:
+            assert rate is not None and currency is not None
+            number = format(rate.normalize(), "f")
+            currency = {"USD": "$", "EUR": "€", "RUB": "₽", "GBP": "£"}.get(currency.upper(), currency)
+            rate_text = f"{number}{currency}" if currency in {"$", "€", "₽", "£"} else f"{number} {currency}"
         if cap == "uncap" and cap_mode == "unlim":
             cap_text = "uncap"
         elif isinstance(cap, int) and not isinstance(cap, bool) and cap_mode in {"daily", "monthly", "lifetime"}:
             cap_text = f"cap {cap} FTD {cap_mode}"
         else:
             raise DestinationContractError("Invalid trusted CAP", code="invalid_naming_components")
-        parts = [advertiser_component, product, source, approach, geo, rate_text, cap_text]
+        parts = [advertiser_component, product, source, approach, geo]
+        if rate_text is not None:
+            parts.append(rate_text)
+        parts.append(cap_text)
         landing = _component(row["landing_name"], "landing_name", limit=128)
         if landing:
             parts.append(landing)

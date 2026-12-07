@@ -47,7 +47,7 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
         async with await psycopg.AsyncConnection.connect(fixtures.DSN) as admin:
             self.assertEqual((await(await admin.execute('SELECT count(*) FROM ticketing.profile_ticket_counters')).fetchone())[0],0)
         formatter.fail=False
-        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source','',1),mephisto_naming=MephistoNamingOptions('ASO','Crash',True,True))
+        corrected=replace(command,body='Correct source',source_draft=DraftSubmission(draft,'Correct source','',1),mephisto_naming=MephistoNamingOptions('ASO','Crash',True,True,no_rate=True,multigeo=True))
         first=await workflow.create_ticket(corrected)
         replay=await workflow.create_ticket(corrected)
         self.assertEqual(first.ticket_id,replay.ticket_id)
@@ -55,15 +55,17 @@ class MephistoSubmissionPostgresTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(formatter.calls,2)
         async with self.db.pool.connection() as c:
             row=await(await c.execute('SELECT mephisto_naming FROM ticketing.ticket_drafts WHERE draft_id=%s',(draft,))).fetchone()
-            self.assertEqual(row['mephisto_naming'],{'source':'ASO','approach':'Crash','source_override':True,'approach_override':True})
+            self.assertEqual(row['mephisto_naming'],{'source':'ASO','approach':'Crash','source_override':True,'approach_override':True,'no_rate':True,'multigeo':True})
         with self.assertRaises(IdempotencyConflict):await workflow.create_ticket(replace(corrected,body='Another request'))
 
     async def test_draft_preferences_round_trip_with_an_incomplete_custom_value(self):
         draft=await self.setup_draft()
         gateway=PostgresMiniAppGateway(self.db,profile_key='mephisto',profile_name='Mephisto',advertiser_catalog=fixtures.EmptyCatalog(),postback_service=fixtures.EmptyPostbacks())
         actor=Actor(100,'Fixture','client')
-        saved=await gateway.save_draft(profile_key='mephisto',actor=actor,draft_id=draft,payload=DraftSaveInput(expected_version=1,type='destination',body='Edited source',mephisto_naming={'source':'','approach':'Crash','source_override':True,'approach_override':True}))
+        saved=await gateway.save_draft(profile_key='mephisto',actor=actor,draft_id=draft,payload=DraftSaveInput(expected_version=1,type='destination',body='Edited source',mephisto_naming={'source':'','approach':'Crash','source_override':True,'approach_override':True,'no_rate':True,'multigeo':True}))
         self.assertEqual(saved.mephisto_naming.source,'')
         loaded=await gateway.get_draft(profile_key='mephisto',actor=actor,draft_id=draft)
         self.assertEqual(loaded.mephisto_naming.approach,'Crash')
         self.assertTrue(loaded.mephisto_naming.source_override)
+        self.assertTrue(loaded.mephisto_naming.no_rate)
+        self.assertTrue(loaded.mephisto_naming.multigeo)

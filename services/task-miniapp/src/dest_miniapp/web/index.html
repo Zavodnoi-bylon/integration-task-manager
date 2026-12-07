@@ -154,6 +154,10 @@
             </div>
             <div class="form-stack compact" id="ticket-body-field">
               <label class="field-label" for="ticket-body">Опишите задачу</label>
+              <div class="hidden mephisto-offer-options" id="mephisto-offer-options" role="group" aria-label="Опции оффера">
+                <label><input type="checkbox" id="mephisto-no-rate"><span>Без ставки</span></label>
+                <label><input type="checkbox" id="mephisto-multigeo"><span>Мультигео</span></label>
+              </div>
               <textarea id="ticket-body" maxlength="16384" rows="7" placeholder="Что нужно сделать?" required></textarea>
             </div>
             <p class="form-submit-error hidden" id="create-submit-error" role="alert"></p>
@@ -286,6 +290,10 @@
       <label class="field-label" for="draft-comment">Комментарий к пересылке</label>
       <textarea id="draft-comment" maxlength="16384" rows="3" placeholder="Необязательно"></textarea>
       <label class="field-label" for="draft-body">Текст заявки</label>
+      <div class="hidden mephisto-offer-options" id="draft-mephisto-offer-options" role="group" aria-label="Опции оффера">
+        <label><input type="checkbox" id="draft-mephisto-no-rate"><span>Без ставки</span></label>
+        <label><input type="checkbox" id="draft-mephisto-multigeo"><span>Мультигео</span></label>
+      </div>
       <textarea id="draft-body" maxlength="16384" rows="8" required></textarea>
       <fieldset class="type-switch draft-type-switch">
         <legend>Тип задачи</legend>

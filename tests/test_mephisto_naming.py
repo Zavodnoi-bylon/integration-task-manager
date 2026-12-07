@@ -71,6 +71,35 @@ class MephistoNamingTests(unittest.TestCase):
             parse(extraction(geo=None, rate_value=None, currency=None))
         self.assertEqual(caught.exception.fields, ("GEO", "ставка", "валюта"))
 
+    def test_optional_modes_are_independent_and_never_make_empty_components(self):
+        cases = [
+            ({"no_rate": True}, extraction(rate_value=None, currency=None), "Trader | Trader | FB | Slots | BR | cap 30 FTD lifetime"),
+            ({"multigeo": True}, extraction(geo=None), "Trader | Trader | FB | Slots | MULTIGEO | 16$ | cap 30 FTD lifetime"),
+            ({"no_rate": True, "multigeo": True}, extraction(geo=None, rate_value=None, currency=None), "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD lifetime"),
+        ]
+        for preferences, row, expected in cases:
+            with self.subTest(preferences=preferences):
+                self.assertEqual(parse(row, preferences)[0].naming, expected)
+                self.assertEqual(parse(extraction(), preferences)[0].naming, expected)
+                for field in ("geo", "rate_value", "currency"):
+                    if (field == "geo" and preferences.get("multigeo")) or (field != "geo" and preferences.get("no_rate")):
+                        row.pop(field)
+                self.assertEqual(parse(row, preferences)[0].naming, expected)
+
+    def test_options_allow_only_the_selected_missing_fields(self):
+        for preferences, fields in [({"no_rate": True}, ("GEO",)), ({"multigeo": True}, ("ставка", "валюта")), ({"no_rate": False, "multigeo": False}, ("GEO", "ставка", "валюта"))]:
+            with self.subTest(preferences=preferences), self.assertRaises(DestinationContractError) as caught:
+                parse(extraction(geo=None, rate_value=None, currency=None), preferences)
+            self.assertEqual(caught.exception.fields, fields)
+        with self.assertRaises(DestinationContractError):
+            parse(extraction(extra="unexpected"), {"no_rate": True, "multigeo": True})
+
+    def test_optional_modes_preserve_landing_labels_and_new_advertiser_url(self):
+        url = "https://example.test/?click={clickid}"
+        result = parse(extraction(landing_name="Wheel"), {"no_rate": True, "multigeo": True}, source_urls=(url,))[0]
+        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD lifetime | Wheel")
+        self.assertEqual(result.url, url)
+
     def test_unlimited_cap_has_no_fake_numeric_value(self):
         result = parse_mephisto_results(json.dumps({"results": [extraction()]}), advertiser="Trader", cap="uncap", cap_mode="unlim", preferences={})[0]
         self.assertTrue(result.naming.endswith(" | uncap"))
@@ -114,9 +143,11 @@ class MephistoServiceTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({"results": [extraction(destination_url="https://example.test/?id=1")]})}}]})
         service = DestinationService(api_key="synthetic", model="test", prompt_path=str(Path("content/destination/system_prompt.md").resolve()), transport=httpx.MockTransport(respond))
         with self.assertRaises(DestinationFormatterError) as caught:
-            await service.format_offer(advertiser="Trader", source_body="https://example.test/?id=1&campaign=2", cap=30, cap_mode="lifetime", naming_preferences={"source": "FB", "approach": "Slots"})
+            await service.format_offer(advertiser="Trader", source_body="https://example.test/?id=1&campaign=2", cap=30, cap_mode="lifetime", naming_preferences={"source": "FB", "approach": "Slots", "no_rate": True, "multigeo": True})
         self.assertEqual(caught.exception.code, "destination_query_changed")
         self.assertEqual(seen[0]["response_mode"], "mephisto_components_and_destination")
+        self.assertTrue(seen[0]["naming_preferences"]["no_rate"])
+        self.assertTrue(seen[0]["naming_preferences"]["multigeo"])
 
     async def test_missing_fields_survive_service_error_translation(self):
         def respond(request):

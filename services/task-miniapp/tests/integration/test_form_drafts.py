@@ -21,6 +21,7 @@ class FormDraftPostgresTests(unittest.IsolatedAsyncioTestCase):
                 form = {'body': '', 'advertiser': '__new__', 'new_advertiser': '',
                         'cap': '0', 'cap_mode': 'unlim', 'rate': '-1',
                         'naming': 'Manual name', 'naming_manual': True,
+                        'no_rate': profile == 'mephisto', 'multigeo': profile == 'mephisto',
                         'source_choice': 'custom', 'source_custom': '', 'source_override': True,
                         'approach_choice': 'Crash', 'approach_custom': 'inactive custom',
                         'approach_override': True, 'important_comment': 'Keep whitespace  ',
@@ -32,6 +33,8 @@ class FormDraftPostgresTests(unittest.IsolatedAsyncioTestCase):
                 draft = first.json(); draft_id = draft['draft_id']
                 self.assertEqual(draft['form_state']['landings'], form['landings'])
                 self.assertEqual(draft['form_state']['cap'], '0')
+                self.assertEqual(draft['form_state']['no_rate'], profile == 'mephisto')
+                self.assertEqual(draft['form_state']['multigeo'], profile == 'mephisto')
                 replay = await b.post('/api/drafts/form', json=payload)
                 self.assertEqual(replay.json()['version'], 1)
                 self.assertEqual(replay.json()['draft_id'], draft_id)

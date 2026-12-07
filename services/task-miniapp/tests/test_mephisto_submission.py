@@ -10,6 +10,7 @@ def payload(**changes):
     return {"type": "destination", "body": "Source offer", "advertiser": {"kind": "catalog", "key": "key"},
             "cap": 30, "cap_mode": "daily", "mephisto_naming": {
                 "source": "ASO", "approach": "Crash", "source_override": True, "approach_override": True,
+                "no_rate": True, "multigeo": True,
             }, **changes}
 
 
@@ -30,6 +31,8 @@ class MephistoSubmissionTests(unittest.TestCase):
         self.assertEqual(command.mephisto_naming.source,'ASO')
         self.assertEqual(command.mephisto_naming.approach,'Crash')
         self.assertTrue(command.mephisto_naming.source_override)
+        self.assertTrue(command.mephisto_naming.no_rate)
+        self.assertTrue(command.mephisto_naming.multigeo)
 
     def test_formatter_failure_is_a_clear_retryable_error(self):
         client, _, headers=self.client()
@@ -60,6 +63,8 @@ class MephistoSubmissionTests(unittest.TestCase):
         self.assertEqual(draft['edited_body'],'Source offer')
         self.assertEqual(draft['client_comment'],'Keep this note')
         self.assertEqual(draft['mephisto_naming']['approach'],'Crash')
+        self.assertTrue(draft['mephisto_naming']['no_rate'])
+        self.assertTrue(draft['mephisto_naming']['multigeo'])
         self.assertEqual(response.json()['draft_version'],2)
         body['expected_version']=2
         body['body']='Corrected source'
@@ -99,3 +104,12 @@ class MephistoSubmissionTests(unittest.TestCase):
         client, _=make_client(profile_key='kalisto')
         headers={'X-CSRF-Token':login(client).json()['csrf_token'],'Idempotency-Key':str(uuid4())}
         self.assertEqual(client.post('/api/tickets',json=payload(),headers=headers).status_code,422)
+
+    def test_optional_modes_reject_coerced_boolean_input(self):
+        for option in ("no_rate", "multigeo"):
+            for value in ("true", 1, None):
+                client, _, headers = self.client()
+                body = payload()
+                body["mephisto_naming"][option] = value
+                with self.subTest(option=option, value=value):
+                    self.assertEqual(client.post('/api/tickets', json=body, headers=headers).status_code, 422)

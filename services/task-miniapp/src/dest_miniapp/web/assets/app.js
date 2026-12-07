@@ -945,6 +945,8 @@
     const typeName = draft ? "draft-ticket-type" : "ticket-type";
     const enabled = state.me?.profile?.key === "mephisto" && $(`input[name='${typeName}']:checked`)?.value === "destination";
     $(`#${prefix}-naming-fields`).classList.toggle("hidden", !enabled);
+    $(`#${prefix}-offer-options`).classList.toggle("hidden", !enabled);
+    for (const option of ["no-rate", "multigeo"]) $(`#${prefix}-${option}`).disabled = !enabled;
     for (const field of ["source", "approach"]) {
       const radios = $$(`input[name='${prefix}-${field}-choice']`);
       radios.forEach((radio) => radio.disabled = !enabled);
@@ -964,6 +966,9 @@
       $(`#${prefix}-${field}-custom`).value = mode === "custom" ? value : "";
       state.mephistoNamingManual[context][field] = values?.[`${field}_override`] === true;
     }
+    for (const [key, id] of [["no_rate", "no-rate"], ["multigeo", "multigeo"]]) {
+      $(`#${prefix}-${id}`).checked = values?.[key] === true;
+    }
     syncMephistoNaming(context);
   }
 
@@ -975,6 +980,8 @@
       result[field] = mode === "custom" ? $(`#${prefix}-${field}-custom`).value.trim() : mode;
       result[`${field}_override`] = state.mephistoNamingManual[context][field];
     }
+    result.no_rate = $(`#${prefix}-no-rate`).checked === true;
+    result.multigeo = $(`#${prefix}-multigeo`).checked === true;
     return result;
   }
 
@@ -1176,6 +1183,8 @@
       result[`${field}_custom`] = value(`#${mephisto}-${field}-custom`);
       result[`${field}_override`] = state.mephistoNamingManual[context][field];
     }
+    result.no_rate = $(`#${mephisto}-no-rate`).checked === true;
+    result.multigeo = $(`#${mephisto}-multigeo`).checked === true;
     return result;
   }
 
@@ -1183,7 +1192,7 @@
     return ["body", "client_comment", "advertiser", "new_advertiser", "cap", "important_comment", "offer", "platform", "geo", "approach", "rate", "currency", "naming", "clickid", "additional", "source_custom", "approach_custom"]
       .some(key => Boolean(form[key]?.trim()))
       || form.cap_mode !== "lifetime" || form.source_choice !== "FB" || form.approach_choice !== "Slots"
-      || form.source_override || form.approach_override || form.naming_manual
+      || form.source_override || form.approach_override || form.naming_manual || form.no_rate || form.multigeo
       || form.landings.some(row => row.label.trim() || row.url.trim());
   }
 
@@ -1297,6 +1306,8 @@
       $(`#${mephisto}-${field}-custom`).value = form[`${field}_custom`];
       state.mephistoNamingManual[context][field] = form[`${field}_override`];
     }
+    $(`#${mephisto}-no-rate`).checked = form.no_rate === true;
+    $(`#${mephisto}-multigeo`).checked = form.multigeo === true;
     syncMephistoNaming(context);
     syncCapInput(draft ? "#draft-cap" : "#cap-input", draft ? "draft-cap-mode" : "cap-mode");
     $(draft ? "#draft-naming-reset" : "#destination-naming-reset").classList.toggle("hidden", !form.naming_manual);
