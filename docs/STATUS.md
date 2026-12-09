@@ -9,6 +9,31 @@
 
 # Проверенное состояние — 3 декабря 2026
 
+## Ежедневные рассылки аналитики — 9 декабря 2026, 12:01 МСК
+
+На VM1000 общий team-activity-analytics.target: десты от аккаунта Mephisto
+в22:00МСК и итоги в прежнюю группу от бота аналитики в10:00МСК. Source cron
+рассылки отключён и закрыт marker. Истории16вечерних/20утренних доставок сохранены.
+Контейнеры действующих ботов не перезапускались. 12Linux tests/Ruff,
+новый минимальный image6packages/audit0, оба реальных dry-run и авторизация
+Mephisto проверены, тестовых отправок0. Первый вечерний cloud запуск9декабря22:00.
+Backup tool включает analytics runtime, ledgers и согласованный session snapshot;
+SQLITE_ROOTS/host paths расширены. Отдельный encrypted S3 recovery4objects
+analytics-cutover/20261209:readback SHA и изолированный restore проверены.
+Операционная карта в Explorer repo: docs/ANALYTICS_DAILY_DELIVERIES.md.
+Cloud receipt: /opt/team-activity-prod/changes/analytics-flow-20261209/VERIFIED.json.
+
+
+## Explorer Mephisto переключён — 9 декабря 2026, 11:02 МСК
+
+Текущий origin https://explorer.wisd.me; изменены только два URL у Mephisto web
+и worker. Подписи/профиль/роли/allowlist/образы сохранены, оба healthy/restarts0;
+остальные18контейнеров неизменны. Реальные HTTPS compact200/TheRaw и signed
+handoff→15-дневная сессия200 проверены. Kalisto analytics404, tickets200.
+БД ботов не менялась. Backup/receipt: changes/explorer-cloud-20261209 на VM1000.
+Подробности: [EXPLORER_CLOUD_SWITCH_20261209](EXPLORER_CLOUD_SWITCH_20261209.md).
+
+
 ## Ежедневные напоминания о проверке — 7 декабря 2026, 22:25 МСК
 
 Code `feffe9c`, production обновлён для Kalisto и Mephisto. После больше24часов

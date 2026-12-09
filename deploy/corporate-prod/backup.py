@@ -27,7 +27,7 @@ REMOTE = 'production:daily/'
 PG_IMAGE = 'postgres:16-bookworm'
 DEPLOYMENT = Path('/opt/team-activity-prod')
 ESCROW = Path('/etc/team-activity-s3/recovery-escrow.sha256')
-SQLITE_ROOTS = [Path('/var/lib/team-activity-daily-report')]
+SQLITE_ROOTS = [Path('/var/lib/team-activity-daily-report'), Path('/var/lib/team-activity-analytics/destinations'), Path('/opt/team-activity-prod/analytics/private/session')]
 SKIP = {'.venv', 'venv', '.git', '__pycache__', 'node_modules', 'maintenance', 'backups'}
 
 
@@ -138,7 +138,7 @@ class Backup:
                 continue
             for source in sorted(base.rglob('*')):
                 if (not source.is_file() or source.is_symlink()
-                        or source.suffix not in ('.sqlite', '.sqlite3', '.db')
+                        or source.suffix not in ('.sqlite', '.sqlite3', '.db', '.session')
                         or any(part in SKIP for part in source.relative_to(base).parts)):
                     continue
                 with source.open('rb') as header:
@@ -215,8 +215,9 @@ class Backup:
                      'usr/local/libexec/team-activity',
                      'opt/team-activity-prod/compose.private.json', 'opt/team-activity-prod/Caddyfile',
                      'opt/team-activity-prod/tools', 'etc/team-activity-s3', 'etc/team-activity-access',
-                     'etc/team-activity-lead', 'var/lib/team-activity-daily-report']
-            for pattern in ('team-activity-*.service', 'team-activity-*.timer',
+                     'etc/team-activity-lead', 'var/lib/team-activity-daily-report',
+                     'opt/team-activity-prod/analytics', 'var/lib/team-activity-analytics']
+            for pattern in ('team-activity-*.service', 'team-activity-*.timer', 'team-activity-*.target',
                             'team-activity-s3-backup.*'):
                 paths.extend(str(p).lstrip('/') for p in Path('/etc/systemd/system').glob(pattern) if p.is_file())
             paths = [p for p in paths if Path('/' + p).exists()]
