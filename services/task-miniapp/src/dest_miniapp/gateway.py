@@ -13,6 +13,7 @@ from .dto import (
     TicketSummary,
     DraftSaveInput,
     FormDraftSaveInput,
+    FormDraftRecovery,
     DraftFormUpdateInput,
     TicketDraftDetail,
     TicketDraftSummary,
@@ -125,6 +126,10 @@ class MiniAppGateway(Protocol):
         draft_id: int,
         payload: DraftSaveInput,
     ) -> TicketDraftDetail: ...
+
+    async def get_form_draft(
+        self, *, profile_key: str, actor: Actor, form_id: str,
+    ) -> FormDraftRecovery: ...
 
     async def save_form_draft(
         self, *, profile_key: str, actor: Actor, payload: FormDraftSaveInput

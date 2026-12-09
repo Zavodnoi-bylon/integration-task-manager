@@ -58,6 +58,7 @@ from .dto import (
     DraftVersionInput,
     EmptyInput,
     FormDraftSaveInput,
+    FormDraftRecovery,
     HelpContent,
     MessageInput,
     MutationResponse,
@@ -507,6 +508,17 @@ def create_app(
             profile_key=settings.profile_key, actor=auth.actor
         )
         return _validate_output(TypeAdapter(list[str]), result)
+
+    @app.get("/api/drafts/form/{form_id}")
+    async def recover_form_draft(
+        form_id: UUID, auth: Authenticated = Depends(authenticated),
+    ):
+        if auth.actor.is_buyer(settings.profile_key):
+            raise AccessDenied("buyers cannot read Destination drafts")
+        result = await gateway.get_form_draft(
+            profile_key=settings.profile_key, actor=auth.actor, form_id=str(form_id),
+        )
+        return _validate_output(FormDraftRecovery, result)
 
     @app.post("/api/drafts/form")
     async def save_form_draft(

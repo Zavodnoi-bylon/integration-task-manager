@@ -918,7 +918,12 @@
         await formSaves.create.flush();
         payload.expected_version = formSaves.create.entry.version;
         payload.form_state = captureDestinationForm("create");
-        result = await api(`/api/drafts/${formSaves.create.entry.draft_id}/submit`, { method: "POST", body: payload });
+        const entry = formSaves.create.entry;
+        result = await window.DestinationDrafts.submitWithRecovery(
+          () => api(`/api/drafts/${entry.draft_id}/submit`, { method: "POST", body: payload }),
+          () => api(`/api/drafts/form/${entry.form_id}`, { timeoutMs: 10000 }),
+          payload.form_state,
+        );
         await formSaves.create.discard();
         formSaves.create = null;
       } else result = await api("/api/tickets", { method: "POST", body: payload });
@@ -1212,13 +1217,17 @@
       store: window.DestinationDrafts.store, remove: window.DestinationDrafts.remove,
       write: async (record, pending) => {
         const path = record.form_id ? "/api/drafts/form" : `/api/drafts/${record.draft_id}/form`;
-        const draft = await api(path, { method: "POST", body: { ...pending, ...(record.form_id ? { form_id: record.form_id } : {}) }, timeoutMs: 10000, keepalive: true });
+        const draft = await window.DestinationDrafts.saveWithRecovery(
+          () => api(path, { method: "POST", body: { ...pending, ...(record.form_id ? { form_id: record.form_id } : {}) }, timeoutMs: 20000, keepalive: true }),
+          () => api(record.form_id ? `/api/drafts/form/${record.form_id}` : `/api/drafts/${record.draft_id}`, { timeoutMs: 10000 }),
+          pending,
+        );
         if (context === "draft" && state.currentDraft?.draft_id === draft.draft_id) state.currentDraft.version = draft.version;
         return draft;
       },
       changed: (status, error) => {
         const node = $(context === "create" ? "#create-draft-status" : "#draft-autosave-status");
-        if (node) node.textContent = ({saving: "Сохраняем черновик…", saved: "Черновик сохранён", error: "Не удалось сохранить. Данные остаются в форме.", "local-error": "Локальная копия недоступна. Сохраняем на сервере.", conflict: "Черновик изменён на другом устройстве. Данные остались в форме."})[status] || "";
+        if (node) node.textContent = ({saving: "Сохраняем черновик…", saved: "Черновик сохранён", error: "Не удалось подтвердить сохранение. Данные остаются в форме.", "local-error": "Локальная копия недоступна. Сохраняем на сервере.", conflict: "Черновик изменён на другом устройстве. Данные остались в форме."})[status] || "";
         if (status === "conflict" && context === "draft") showDraftConflict(error?.status === 404);
       },
     });

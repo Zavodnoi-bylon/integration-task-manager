@@ -310,6 +310,15 @@ class DestinationFormState(StrictInput):
     multigeo: StrictBool = False
 
 
+class FormDraftRecovery(StrictOutput):
+    draft_id: int = Field(gt=0)
+    version: int = Field(ge=1)
+    status: Literal["draft", "submitted"]
+    form_state: DestinationFormState
+    ticket_id: int | None = Field(default=None, gt=0)
+    ticket_number: int | None = Field(default=None, gt=0)
+
+
 class FormDraftSaveInput(StrictInput):
     form_id: UUID
     expected_version: StrictInt = Field(ge=0)

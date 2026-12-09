@@ -17,6 +17,7 @@ from .dto import (
     TicketSummary,
     DraftSaveInput,
     FormDraftSaveInput,
+    FormDraftRecovery,
     DraftFormUpdateInput,
     TicketDraftDetail,
     TicketDraftSummary,
@@ -30,6 +31,7 @@ from .use_cases import (
     DraftConflict,
     AdvertiserCatalogPort,
     DestinationFormatRequest,
+    DestinationRequestDetails,
     DestinationFormatResult,
     DestinationFormattingError,
     DestinationFormatterPort,
@@ -674,6 +676,27 @@ class PostgresMiniAppGateway:
                 )
             ).fetchall()
         return [row["important_comment"] for row in rows]
+
+    async def get_form_draft(
+        self, *, profile_key: str, actor: Actor, form_id: str,
+    ) -> FormDraftRecovery:
+        self._profile(profile_key)
+        async with self._database.pool.connection() as connection:
+            row = await (await connection.execute(
+                """SELECT d.draft_id,d.version,d.status,d.form_state,
+                          t.ticket_id,t.ticket_number
+                   FROM ticketing.ticket_drafts d
+                   JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
+                   LEFT JOIN ticketing.tickets t ON t.ticket_id=d.ticket_id
+                     AND t.profile_key=d.profile_key
+                     AND t.requester_user_id=d.author_user_id
+                   WHERE d.profile_key=%s AND u.telegram_user_id=%s
+                     AND d.form_id=%s AND d.status IN ('draft','submitted')""",
+                (profile_key, actor.telegram_user_id, form_id),
+            )).fetchone()
+        if row is None:
+            raise ResourceNotFound
+        return FormDraftRecovery(**row)
 
     async def save_form_draft(
         self, *, profile_key: str, actor: Actor, payload: FormDraftSaveInput
