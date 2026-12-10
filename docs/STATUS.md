@@ -9,6 +9,17 @@
 
 # Проверенное состояние — 3 декабря 2026
 
+## Оба Mini App: копирование нейминга и ссылки — 10 декабря 2026, 18:24 МСК
+
+Полный нейминг и URL копируются отдельно по нажатию; каждый ленд имеет свою пару.
+Code692a66a, images Kalisto d828cce06919 / Mephisto adfd1bac1595, оба healthy,
+остальные18контейнеров прежние. Изменены только app.js/styles.css каждого baseline;
+HTML/API/БД/права/worker сохранены. 92/84frontend tests повторены на опубликованных
+файлах;7copy tests каждого, DOM переключение, Chromium320/390/720 без overflow,
+syntax/Ruff/fresh audit22packages/0vulns и live read-only API прошли.
+[Исходники, ограничения проверок, receipts и откат](DESTINATION_COPY_20261210.md).
+
+
 ## Kalisto: открытие Destination восстановлено — 10 декабря 2026, 16:54 МСК
 
 Вчерашний JS overlay оставил старый HTML без6элементов общих обработчиков.
