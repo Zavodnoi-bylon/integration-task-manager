@@ -387,3 +387,16 @@ dialog h2 { margin: 0; }
   .summary-custom button { grid-column: 1 / -1; }
   .summary-metrics strong { font-size: 21px; }
 }
+
+/* Each Destination value is one complete copy target, including wrapped text. */
+.destination-copy {
+  display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 44px;
+  padding: 6px 8px; border: 1px solid transparent; border-radius: 7px;
+  color: inherit; background: #181a1e; font: inherit; font-weight: inherit;
+  line-height: inherit; text-align: left; white-space: pre-wrap;
+  overflow-wrap: anywhere; word-break: break-word; user-select: text; cursor: copy;
+}
+.clipboard-copy-buffer { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; }
+.destination-copy:hover { background: #202329; }
+.destination-copy:active { border-color: var(--line); }
+.destination-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
