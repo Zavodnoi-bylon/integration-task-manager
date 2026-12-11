@@ -14,6 +14,7 @@ from app.services.destination_contract import (
     DestinationContractError,
     DestinationResultItem,
     extract_source_urls,
+    removable_placeholder_parameters,
     composite_placeholder_mappings,
     parse_model_results,
     render_results,
@@ -237,6 +238,13 @@ class DestinationService:
             )
             if composite_mappings:
                 advertiser_context["composite_placeholder_mappings"] = composite_mappings
+        if not preserve_source_urls:
+            removable = removable_placeholder_parameters(
+                expected_source_urls if expected_source_urls is not None else extract_source_urls(source_body),
+                advertiser_url_parameters=url_parameters,
+            )
+            if removable:
+                advertiser_context["removable_placeholder_parameters"] = removable
         if preserve_source_urls:
             advertiser_context["destination_url_policy"] = "source_passthrough"
         messages = [

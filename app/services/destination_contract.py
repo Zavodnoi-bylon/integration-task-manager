@@ -16,6 +16,14 @@ _RAW_PLACEHOLDER_RE = re.compile(r"(?<!\{)\{[^{}\s]{1,128}\}(?!\})")
 _EXACT_RAW_PLACEHOLDER_RE = re.compile(r"^\{[^{}\s]{1,128}\}$")
 _URL_RE = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 _WARNING_RE = re.compile(r"[a-z0-9_]{1,128}")
+_BARE_PLACEHOLDER_RE = re.compile(
+    r"(?:your|ваш[аеи]?)(?:param(?:eter)?s?|value|click(?:id)?|"
+    r"web(?:master)?(?:id)?|buyer(?:id)?|referrer|creative|adset|"
+    r"параметр[ыа]?|значени[ея]|клик(?:id|ид)?|(?:id|ид|айди)клика|"
+    r"веб(?:id|ид)?|(?:id|ид|айди)веба|баер(?:id|ид)?|(?:id|ид|айди)баера)",
+    re.IGNORECASE,
+)
+
 _PLACEHOLDER_REPLACEMENTS = (
     (
         re.compile(r"\{(?:click[_-]?id|visit[_-]?uuid|yourclickid)\}", re.IGNORECASE),
@@ -202,6 +210,11 @@ def validate_destination_url(
 
     source_pairs = parse_qsl(source.query, keep_blank_values=True)
     result_pairs = parse_qsl(result.query, keep_blank_values=True)
+    if any(_is_exact_dynamic_placeholder(value) for _, value in result_pairs):
+        raise DestinationContractError(
+            "Destination URL contains an unresolved placeholder",
+            code="unresolved_placeholder",
+        )
     owned_parameters = advertiser_owned_parameters(advertiser_url_parameters)
     policy_by_parameter = {
         policy.parameter.casefold(): policy for policy in external_id_policy
@@ -233,7 +246,7 @@ def validate_destination_url(
                 )
             expected.append((policy.output_parameter or parameter, {VISIT_UUID_MACRO}))
             continue
-        if _EXACT_RAW_PLACEHOLDER_RE.fullmatch(value):
+        if _is_exact_dynamic_placeholder(value):
             if has_continuation_advertiser_tail:
                 allowed_values = _allowed_values(value)
                 if len(allowed_values) == 1:
@@ -315,6 +328,28 @@ def composite_placeholder_mappings(
                     mappings.append({"parameter": parameter, "placeholder": placeholder,
                                      "replacement": replacement})
     return mappings
+
+
+def _is_exact_dynamic_placeholder(value: str) -> bool:
+    # Detect complete instruction labels, not substrings of static IDs/values.
+    compact = re.sub(r"[\s_-]+", "", value)
+    return bool(_EXACT_RAW_PLACEHOLDER_RE.fullmatch(value) or _BARE_PLACEHOLDER_RE.fullmatch(compact))
+
+
+def removable_placeholder_parameters(
+    source_urls: tuple[str, ...], *, advertiser_url_parameters: str = "",
+) -> list[dict[str, object]]:
+    """Tell the model which complete placeholders the existing tail replaces."""
+    if not _has_dynamic_advertiser_tail(advertiser_url_parameters) or _has_continuation_advertiser_tail(advertiser_url_parameters):
+        return []
+    owned = advertiser_owned_parameters(advertiser_url_parameters)
+    return [
+        {"source_url_index": index, "parameter": parameter, "placeholder": value}
+        for index, url in enumerate(source_urls, start=1)
+        for parameter, value in parse_qsl(urlsplit(url).query, keep_blank_values=True)
+        if parameter.casefold() not in owned and not _EXTERNAL_ID_RE.search(value)
+        and _is_exact_dynamic_placeholder(value)
+    ]
 
 
 def contains_external_id(url: str) -> bool:
