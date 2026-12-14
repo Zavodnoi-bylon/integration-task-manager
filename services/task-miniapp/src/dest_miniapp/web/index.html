@@ -172,6 +172,20 @@
               <h2>Postbacks</h2>
               <div id="postback-list" class="tool-list"></div>
             </section>
+            <section class="panel tools-panel hidden" id="advertiser-tails-panel" aria-labelledby="advertiser-tails-title">
+              <h2 id="advertiser-tails-title">Параметры рекламодателя</h2>
+              <div class="form-stack compact">
+                <label class="field-label" for="advertiser-tails-search">Рекламодатель</label>
+                <input id="advertiser-tails-search" type="search" maxlength="128" placeholder="Поиск по названию" autocomplete="off">
+                <select id="advertiser-tails-select" aria-label="Выберите рекламодателя для просмотра параметров">
+                  <option value="" disabled selected hidden>Выбрать…</option>
+                </select>
+                <p class="advertiser-tail-status" id="advertiser-tail-status" role="status" aria-live="polite">Выберите рекламодателя.</p>
+                <button class="destination-copy advertiser-tail-copy hidden" id="advertiser-tail-copy" type="button" aria-label="Скопировать параметры рекламодателя" title="Нажмите, чтобы скопировать параметры целиком"></button>
+                <small id="advertiser-tail-hint" class="hidden">Нажмите на параметры, чтобы скопировать.</small>
+                <button class="secondary-button hidden" id="advertiser-tails-retry" type="button">Повторить</button>
+              </div>
+            </section>
             <section class="panel tools-panel">
               <h2>Справка</h2>
               <div id="help-content" class="faq-list"><div class="empty">Загрузка…</div></div>

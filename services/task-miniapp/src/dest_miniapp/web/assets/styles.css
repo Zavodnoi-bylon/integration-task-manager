@@ -224,6 +224,9 @@ button:disabled { opacity: .5; cursor: wait; }
 .tools-stack { display: grid; gap: 14px; }
 .tools-panel h2 { margin: 0 0 15px; }
 .tool-list { display: grid; gap: 9px; }
+.advertiser-tail-copy { width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; font-family: monospace; font-size: 14px; line-height: 1.5; }
+.advertiser-tail-status { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+#advertiser-tail-hint { color: var(--muted); }
 .tool-item { min-width: 0; max-width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; background: #101113; }
 .tool-item button { width: 100%; border: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
 .template { margin: 10px 0 0; color: #c9ccd1; white-space: pre-wrap; word-break: break-word; }

@@ -16,6 +16,9 @@
     page: "tickets",
     advertisers: [],
     advertiserLoading: false,
+    advertiserTailsRequest: 0,
+    advertiserTailRequest: 0,
+    advertiserTail: null,
     advertiserRequest: 0,
     advertiserRefreshRunning: false,
     currentDraft: null,
@@ -179,6 +182,10 @@
     $$("#bottom-nav button[data-page]").forEach((button) => button.addEventListener("click", () => {
       navigate(button.dataset.page);
     }));
+    $("#advertiser-tails-search").addEventListener("input", loadAdvertiserTails);
+    $("#advertiser-tails-select").addEventListener("change", loadAdvertiserTail);
+    $("#advertiser-tails-retry").addEventListener("click", loadAdvertiserTails);
+    $("#advertiser-tail-copy").addEventListener("click", copyAdvertiserTail);
     $("#analytics-button").addEventListener("click", openAnalytics);
     $("#summary-button").addEventListener("click", () => navigate("summary"));
     $("#summary-open-explorer").addEventListener("click", openAnalytics);
@@ -340,6 +347,7 @@
     $("#bottom-nav button[data-page='tools']").classList.toggle("hidden", state.me.capabilities.tools === false);
     $("#bottom-nav").classList.toggle("buyer-mode", !destinationAllowed);
     $("#drafts-panel").classList.toggle("hidden", state.me.capabilities.offer_drafts === false);
+    $("#advertiser-tails-panel").classList.toggle("hidden", !advertiserTailsAllowed());
     const analyticsUrl = state.me.links?.analytics || "";
     const analyticsAvailable = Boolean(analyticsUrl);
     const compactAvailable = Boolean(state.me.capabilities.analytics_compact);
@@ -426,6 +434,7 @@
     if (page === "tools") {
       loadHelp();
       loadPostbacks();
+      loadAdvertiserTails();
     }
     if (page === "summary") loadSummary();
   }
@@ -1849,6 +1858,77 @@
       button.disabled = busy;
       button.textContent = busy ? "Обновление…" : "Обновить список рекламодателей";
     });
+  }
+
+  function advertiserTailsAllowed() {
+    return state.me?.profile?.key === "mephisto" && state.me.capabilities.tools !== false;
+  }
+
+  function showAdvertiserTailStatus(message, retry = false) {
+    state.advertiserTail = null;
+    $("#advertiser-tail-copy").textContent = "";
+    $("#advertiser-tail-copy").classList.add("hidden");
+    $("#advertiser-tail-hint").classList.add("hidden");
+    $("#advertiser-tail-status").textContent = message;
+    $("#advertiser-tail-status").classList.remove("hidden");
+    $("#advertiser-tails-retry").classList.toggle("hidden", !retry);
+  }
+
+  async function loadAdvertiserTails() {
+    if (!advertiserTailsAllowed()) return;
+    const request = ++state.advertiserTailsRequest;
+    ++state.advertiserTailRequest;
+    const select = $("#advertiser-tails-select");
+    const query = $("#advertiser-tails-search").value.trim();
+    showAdvertiserTailStatus("Загрузка…");
+    try {
+      const items = await matchingAdvertisers(query);
+      if (request !== state.advertiserTailsRequest || !advertiserTailsAllowed()) return;
+      const previous = select.value;
+      select.innerHTML = '<option value="" disabled selected hidden>Выбрать…</option>' + items.map((item) => `<option value="${escapeAttr(item.key)}">${escapeHtml(item.name)}</option>`).join("");
+      select.disabled = !items.length;
+      select.value = items.some((item) => item.key === previous) ? previous : "";
+      if (select.value) await loadAdvertiserTail();
+      else showAdvertiserTailStatus(items.length ? "Выберите рекламодателя." : "Рекламодатели не найдены.");
+    } catch (error) {
+      if (request !== state.advertiserTailsRequest) return;
+      select.disabled = true;
+      showAdvertiserTailStatus(error.message || "Не удалось загрузить список рекламодателей.", true);
+    }
+  }
+
+  async function loadAdvertiserTail() {
+    if (!advertiserTailsAllowed()) return;
+    const request = ++state.advertiserTailRequest;
+    const key = $("#advertiser-tails-select").value;
+    showAdvertiserTailStatus(key ? "Загрузка…" : "Выберите рекламодателя.");
+    if (!key) return;
+    try {
+      const item = await api(`/api/advertisers/${encodeURIComponent(key)}/url-parameters`);
+      if (request !== state.advertiserTailRequest || key !== $("#advertiser-tails-select").value || !advertiserTailsAllowed()) return;
+      if (item.key !== key || typeof item.url_parameters !== "string") throw new Error("Не удалось загрузить параметры рекламодателя.");
+      if (!item.url_parameters) return showAdvertiserTailStatus("Параметры не заданы.");
+      state.advertiserTail = item;
+      $("#advertiser-tail-copy").textContent = item.url_parameters;
+      $("#advertiser-tail-copy").classList.remove("hidden");
+      $("#advertiser-tail-hint").classList.remove("hidden");
+      $("#advertiser-tail-status").classList.add("hidden");
+    } catch (error) {
+      if (request === state.advertiserTailRequest) showAdvertiserTailStatus(error.message || "Не удалось загрузить параметры рекламодателя.", true);
+    }
+  }
+
+  async function copyAdvertiserTail() {
+    const button = $("#advertiser-tail-copy");
+    const item = state.advertiserTail;
+    if (!advertiserTailsAllowed() || !item?.url_parameters || item.key !== $("#advertiser-tails-select").value || button.disabled) return;
+    button.disabled = true;
+    try {
+      await writeClipboard(item.url_parameters);
+      toast("Параметры скопированы");
+    } catch (_) {
+      toast("Не удалось скопировать. Выделите текст и скопируйте вручную.");
+    } finally { button.disabled = false; }
   }
 
   async function loadPostbacks() {

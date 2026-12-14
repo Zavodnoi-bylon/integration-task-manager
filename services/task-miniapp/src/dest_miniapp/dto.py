@@ -88,6 +88,10 @@ class AdvertiserSummary(StrictOutput):
     name: str = Field(min_length=1, max_length=256)
 
 
+class AdvertiserUrlParameters(AdvertiserSummary):
+    url_parameters: str = Field(max_length=16_384)
+
+
 class AdvertiserRefreshStatus(StrictOutput):
     status: Literal["idle", "pending", "running", "succeeded", "failed"]
 

@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from .dto import (
     ActorPublic,
     AdvertiserSummary,
+    AdvertiserUrlParameters,
     ClientTicketDetail,
     InternalConversationMessage,
     Page,
@@ -527,6 +528,21 @@ class PostgresMiniAppGateway:
             items=[AdvertiserSummary(key=item.key, name=item.name) for item in entries],
             total=total, page=query.page, page_size=query.page_size,
             has_next=query.page * query.page_size < total,
+        )
+
+    async def get_advertiser_url_parameters(
+        self, *, profile_key: str, actor: Actor, key: str
+    ) -> AdvertiserUrlParameters:
+        self._profile(profile_key)
+        if profile_key != "mephisto":
+            raise ResourceNotFound
+        if actor.is_buyer(profile_key):
+            raise AccessDenied
+        entry = self._advertisers.get(key)
+        if entry is None:
+            raise ResourceNotFound
+        return AdvertiserUrlParameters(
+            key=entry.key, name=entry.name, url_parameters=entry.url_parameters or "",
         )
 
     async def request_advertiser_refresh(

@@ -43,6 +43,7 @@ from .domain import (
 from .dto import (
     AdvertiserRefreshStatus,
     AdvertiserSummary,
+    AdvertiserUrlParameters,
     AnalyticsCompactDestinationsOutput,
     AnalyticsCompactSummaryOutput,
     BuyingFlagInput,
@@ -981,6 +982,19 @@ def create_app(
             actor=auth.actor,
         )
         return _validate_output(AdvertiserRefreshStatus, result)
+
+    @app.get("/api/advertisers/{key}/url-parameters")
+    async def advertiser_url_parameters(
+        key: str, auth: Authenticated = Depends(authenticated),
+    ):
+        if settings.profile_key != "mephisto":
+            raise ResourceNotFound
+        if not key or len(key) > 128 or "/" in key or "\\" in key or ".." in key:
+            raise ResourceNotFound
+        result = await gateway.get_advertiser_url_parameters(
+            profile_key=settings.profile_key, actor=auth.actor, key=key,
+        )
+        return _validate_output(AdvertiserUrlParameters, result)
 
     @app.get("/api/postbacks")
     async def postbacks(auth: Authenticated = Depends(authenticated)):

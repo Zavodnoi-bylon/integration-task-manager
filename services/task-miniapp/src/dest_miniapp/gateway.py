@@ -5,6 +5,7 @@ from typing import Literal, Protocol
 
 from .dto import (
     AdvertiserSummary,
+    AdvertiserUrlParameters,
     ClientTicketDetail,
     Page,
     PostbackDetail,
@@ -88,6 +89,10 @@ class MiniAppGateway(Protocol):
     async def list_advertisers(
         self, *, profile_key: str, actor: Actor, query: AdvertiserQuery
     ) -> Page[AdvertiserSummary]: ...
+
+    async def get_advertiser_url_parameters(
+        self, *, profile_key: str, actor: Actor, key: str
+    ) -> AdvertiserUrlParameters: ...
 
     async def request_advertiser_refresh(
         self, *, profile_key: str, actor: Actor

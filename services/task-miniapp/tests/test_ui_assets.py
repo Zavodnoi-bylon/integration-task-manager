@@ -99,7 +99,7 @@ class UiAssetTests(unittest.TestCase):
 
     def test_advertiser_placeholder_is_not_a_selectable_option(self) -> None:
         placeholder = '<option value="" disabled selected hidden>Выбрать…</option>'
-        self.assertEqual(self.js.count(placeholder), 2)
+        self.assertEqual(self.js.count(placeholder), 3)
         self.assertIn(placeholder, self.html)
         self.assertNotIn('<option value="">Выбрать…</option>', self.js)
         self.assertNotIn('<option value="">Выбрать…</option>', self.html)
