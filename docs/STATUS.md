@@ -1,3 +1,9 @@
+## Mephisto: параметры рекламодателя — 14 декабря 2026, 11:34 МСК
+
+После Postbacks добавлены поиск, список и копирование параметров из каталога.
+Code dbf873f, image25315067cbd8; только mephisto-web, healthy/restarts0.
+Остальные19контейнеров и БД сохранены. [Проверки и откат](MEPHISTO_ADVERTISER_PARAMETERS_20261214.md).
+
 > Production switched on 3 December 2026, 19:45 Moscow.
 > VM task-manager-test (1000), SSH task-manager-test/ubuntu/sudo.
 > Active Compose: /opt/team-activity-prod/compose.private.json (root0600).
