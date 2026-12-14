@@ -293,15 +293,22 @@ class PostgresMiniAppGateway:
             params.append(query.status)
         if query.search:
             # Match the same visible title as _summary(), including Destination naming.
-            where.append("""
+            search_clause = """
                 strpos(lower(COALESCE(
                     NULLIF((SELECT r.naming FROM ticketing.destination_results r
                         WHERE r.ticket_id=t.ticket_id AND r.profile_key=t.profile_key
                         ORDER BY r.result_order LIMIT 1), ''),
                     NULLIF(t.title, ''), left(t.description, 256)
                 )), lower(%s)) > 0
-            """)
+            """
             params.append(query.search)
+            number = query.search.strip().removeprefix("#").strip()
+            if number.isascii() and number.isdecimal():
+                # Compare the public, profile-specific number as text: no bigint
+                # overflow for a long query, and no exposure of internal IDs.
+                search_clause = "(" + search_clause + " OR t.ticket_number::text=%s)"
+                params.append(number.lstrip("0") or "0")
+            where.append(search_clause)
         if query.issued_to_buying:
             where.append(
                 "EXISTS (SELECT 1 FROM ticketing.ticket_buying_flags buying "

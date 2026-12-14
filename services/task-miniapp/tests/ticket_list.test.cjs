@@ -60,3 +60,13 @@ test('empty last page after data changes goes back to last existing page', async
   assert.match(requests[1].url, /page=2/);
   requests[1].resolve(page(2, 51)); await pending;
 });
+
+test('ticket number with hash is encoded as search, never a URL fragment', async () => {
+  const {app, requests} = harness();
+  app.state.ticketSearch = '#292';
+  const pending = app.loadTickets();
+  const url = new URL(requests[0].url, 'https://example.test');
+  assert.equal(url.searchParams.get('search'), '#292');
+  assert.equal(url.hash, '');
+  requests[0].resolve(page(1, 1)); await pending;
+});

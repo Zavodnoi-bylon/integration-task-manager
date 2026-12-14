@@ -67,3 +67,37 @@ class TicketSearchTests(unittest.IsolatedAsyncioTestCase):
                 actor=Actor(42, "Test", "client", True),
                 query=TicketQuery("team", None, False, 1, 50, "secret"))
         self.assertEqual(db.calls, [])
+
+
+    async def test_public_number_is_bound_grouped_and_shared_by_count_and_page(self):
+        for profile in ("kalisto", "mephisto"):
+            for search, expected in (("292", "292"), ("#292", "292"), (" # 00292 ", "292"), ("9" * 200, "9" * 200)):
+                with self.subTest(profile=profile, search=search):
+                    db = Connection()
+                    gateway = PostgresMiniAppGateway(SimpleNamespace(pool=db),
+                        profile_key=profile, profile_name=profile,
+                        advertiser_catalog=None, postback_service=None)
+                    await gateway.list_tickets(profile_key=profile,
+                        actor=Actor(42, "Test", "client", True),
+                        query=TicketQuery("mine", "completed", False, 2, 50, search))
+                    for sql, params in db.calls:
+                        self.assertIn("AND (", sql)
+                        self.assertIn(" OR t.ticket_number::text=%s)", sql)
+                        self.assertNotIn("t.ticket_id::text=%s", sql)
+                        self.assertEqual(tuple(params[0:5]), (profile, 42, "completed", search, expected))
+                    self.assertEqual(db.calls[1][1][-2:], (50, 50))
+
+    async def test_non_number_stays_literal_title_search(self):
+        for search in ("#292 OR 1=1", "##292", "#٢٩٢", "25 USD"):
+            with self.subTest(search=search):
+                db = Connection()
+                gateway = PostgresMiniAppGateway(SimpleNamespace(pool=db),
+                    profile_key="mephisto", profile_name="Mephisto",
+                    advertiser_catalog=None, postback_service=None)
+                await gateway.list_tickets(profile_key="mephisto",
+                    actor=Actor(42, "Test", "technician", True),
+                    query=TicketQuery("team", None, False, 1, 50, search))
+                for sql, params in db.calls:
+                    self.assertNotIn("t.ticket_number::text=%s", sql)
+                    self.assertNotIn(search, sql)
+                    self.assertIn(search, params)
