@@ -2,6 +2,9 @@
 
 Статус: локальный адаптер реализован и проверен; **этот адаптер в production не выкладывался**.
 Флаг по умолчаниюfalse. До готовности опубликованного Explorer API не включать.
+Базовый адаптер: локальный `a216094`, ветка `codex/aio-controller-adapter-20261214`.
+Кандидат дополнен независимым manual producer и защитой фоновых снимков; ниже
+описан новый image. Git push не выполнялся.
 
 ## Фактические запросы действующего advertiser-sync
 
@@ -50,16 +53,41 @@ claimed профилям. Controller фильтрует discovery по consumer 
 - Если весь scheduled cycle упал, существующий `finally` всё равно переносит
   следующий scheduled запуск на12h. Manual request отмечается failed, loop sleep5s.
   Это прежнее поведение, адаптер его не меняет; важно проверить доступность до включения.
-- Manual: Mini App пишет profile-scoped refresh request в PostgreSQL;
-  worker `serve` вызывает `claim_refresh_profiles` каждые5s, **только между циклами**.
+- Legacy production(flagOFF): Mini App пишет profile-scoped refresh request в PostgreSQL;
+  прежний worker вызывает `claim_refresh_profiles` каждые5s, только между циклами.
   Повторно забрать running можно после1800s. Claim→run_once→run_cycle→commit_sync→
   complete_refresh_profiles(succeeded/failed). Схема и этот протокол не меняются.
-- Сейчас при совпадении scheduled и manual запускается общий scheduled cycle и
-  trigger логируется scheduled. Адаптер должен сохранить manual class именно для
-  claimed профилей и их discovery; остальные tenant jobs остаются scheduled.
-- Длинный уже начавшийся цикл не прерывается для нового manual claim. Адаптер не
-  запускает конкурентные циклы одного профиля; это отдельное решение после
-  согласования общей архитектуры. Приоритет контроллера действует после enqueue.
+- В новом кандидате(flagON) это ограничение **устранено**: отдельный poll/manual
+  producer продолжает читать intake во время scheduled cycle. На каждый профиль
+  допускается только один manual task; разные профили имеют независимые producers,
+  поэтому второй manual не ждёт завершения первого полного цикла.
+
+## Manual во время незавершённого background
+
+Manual discovery/pages/details отправляются как manual независимо от текущего
+scheduled. После обнаружения запроса(интервал5s) его первый HTTP поступает в
+controller, не ожидая конца background cycle. Реальную отправку в AIO регулирует
+тот же controller: один уже выполняющийся HTTP/cooldown/fairness не обходятся.
+
+Для пересекающихся профилей используется поколение снимка: manual claim инвалидирует
+незакоммиченный background snapshot. Уже отправленный фоновый HTTP завершается
+штатно; перед следующим HTTP(включая caller retry), после страницы/детали и перед
+записью выполняется checkpoint. Устаревшие данные не записываются. Background
+возобновляется после manual с повторным чтением текущего full/incremental state,
+не со старым накопленным списком параметров.
+
+Все seed/state-read/commit sections сериализуются одним write lock. Поколение
+повторно проверяется **после захвата lock**. Если фоновый commit уже начался до
+manual claim, он заканчивается раньше manual write; если ещё ждалlock — старый
+commit отвергается. Это защищает и параметры, и full/incremental timestamps/watermark.
+Разные профили могут выполнять HTTP независимо, но их записи не накладываются.
+
+Существующий PostgreSQL intake/audit и commit_sync SQL не менялись. Свои активные
+manual profiles исключаются из stale-claim polling даже после1800s. Резервация
+остаётся до успешной записи завершения в аудит: повтор DB-finalization не вызывает
+повторный sync. После ошибки manual аудит получает failed, фон перечитывает state
+и восстанавливается. Один serving worker; не запускать параллельные standalone
+`--once` в обход координатора.
 
 ## Сверенная проекция в локальный контроллер
 
@@ -96,9 +124,13 @@ POST с неизменным key/body; GET retries всегда относятс
 
 - `app/integrations/aio/controller.py` — только advertiser read transport;
 - `app/workers/aio_advertisers.py` — флаг, aliases, подключение транспорта и
-  manual class для claimed профилей даже при совпадении со scheduled;
+  отдельные scheduled/manual producers;
+- `app/workers/advertiser_scheduling.py` — поколения, активные leases по профилям,
+  serialized database sections;
 - `deploy/aio-advertisers.env.example` — выключенный флаг и backend-only конфиг;
 - `tests/test_aio_controller.py` —16новых тестов.
+- `tests/test_advertiser_priority.py` —8проверок interleave, simultaneous manual,
+  coalescing, commit races и восстановления после ошибок.
 
 Env names: `AIO_ADVERTISER_CONTROLLER_ENABLED=false`, `AIO_CONTROLLER_BASE_URL`,
 `AIO_CONTROLLER_SERVICE_TOKEN`, `AIO_CONTROLLER_MAX_WAIT_SECONDS=600`.
@@ -106,7 +138,7 @@ Env names: `AIO_ADVERTISER_CONTROLLER_ENABLED=false`, `AIO_CONTROLLER_BASE_URL`,
 достаточно service credential; реальный AIO_TOKEN не требуется и не передаётся.
 Неверный/недоступный контроллер не переключает worker обратно на прямой AIO.
 
-Все149root unit tests проходят, Ruff E9/F чистый. Дополнительно Linux
+Все157root unit tests проходят, Ruff E9/F чистый. Дополнительно Linux
 `--network none`: адаптер→настоящий ASGI API/Policy/SQLite/Worker контроллера,
 временная SQLite и synthetic upstream. Все3операции проходят; manual class,
 heavy/concurrency headers и точная длинная дробная числовая лексема сохранены.
@@ -119,12 +151,13 @@ Private test log (без production данных):
 ## Кандидат и rollback (ещё не подключён)
 
 Подготовлен отдельный worker image:
-`sha256:80c5a131c1586cc71ff97c3c5847f83812450609ff62da576bee40a0147b4c8e`.
+`sha256:83e71ac4c7e01dece265106c32e920accf5652fb3793a1e4e9126567b6da3cd9`.
 Baseline действующего advertiser-sync:
 `sha256:41ba14f73c658327a21f9ae896bd26a3d2202d5548987f7c4f4f398b8c7d0187`.
 Новый image сохраняет исходные слои/config/dependencies и меняет только
-`app/integrations/aio/controller.py`, `app/workers/aio_advertisers.py`.
-На этом реальном worker baseline прошли26Linux-тестов(16новых+10advertiser
+`app/integrations/aio/controller.py`, `app/workers/aio_advertisers.py`,
+`app/workers/advertiser_scheduling.py`.
+На этом реальном worker baseline прошли34Linux-теста(16adapter+8priority+10advertiser
 regressions), `RUN --network none`. Подготовка image не запускала worker и
 не подменяла production container; его ID/config/StartedAt отдельно сверены.
 
@@ -136,7 +169,7 @@ consumer credential с правильной policy; private checkpoint преж�
 При будущей проверке классификации:
 
 - `manual`: claimed профили из UI, включая совпадение со scheduled; discovery
-  также manual, tenant pages/details остальных профилей сохраняют scheduled;
+  также manual; независимый task на профиль без ожидания конца scheduled cycle;
 - `scheduled`: обычный12hзапуск и суточная reconciliation в существующем цикле;
 - `bulk`: только явный backend-вызов `run_once(request_class="bulk")`; этот
   адаптер не создаёт новое расписание и не превращает daily full в ручную работу.
@@ -150,6 +183,8 @@ controller flagfalse, прежний AIO_TOKEN доступен и нет вто
 Build/test artifacts и CANDIDATE.json сохранены в отдельном закрытом каталоге
 VM1000, код Dockerfile — в каноническом repo
 `deploy/releases/aio-controller-adapter-20261214/`. Это не production deployment.
+Новый build root: `/opt/team-activity-prod/build/aio-controller-worker-priority-20261214/`.
+Предыдущий кандидат80c5a131 superseded; не использовать его для rollout.
 
 Подключение к production заблокировано до подтверждения Explorer API, безопасной
 передачи consumer credential и отдельной команды владельца на выпуск.

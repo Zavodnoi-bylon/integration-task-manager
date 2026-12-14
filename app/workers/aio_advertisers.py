@@ -21,6 +21,9 @@ from app.integrations.aio import (
     discover_available_tenants,
 )
 from app.integrations.aio.controller import AioControllerConfig, AioControllerTransport, RequestClass
+from app.workers.advertiser_scheduling import (
+    AdvertiserCoordinator, AdvertiserCycle, CycleSuperseded, database_section,
+)
 from app.services.aio_advertiser_store import (
     AioAdvertiserStore,
     SeedAdvertiser,
@@ -192,13 +195,15 @@ async def run_cycle(
     tenant_id: str,
     profiles: tuple[str, ...],
     now: datetime | None = None,
+    cycle: AdvertiserCycle | None = None,
 ) -> AdvertiserSyncSummary:
     completed_at = now or datetime.now(timezone.utc)
     source_key = f"aio:{tenant_id}"
     await store.verify_schema()
     seeds = load_seed_catalog(settings.catalog_path, profiles)
-    await store.seed_catalog(seeds)
-    state = await store.get_state(source_key)
+    async with database_section(cycle):
+        await store.seed_catalog(seeds)
+        state = await store.get_state(source_key)
     full = (
         state is None
         or state.last_full_at is None
@@ -209,7 +214,11 @@ async def run_cycle(
     advertisers = []
     pages = 0
     listed = 0
+    if cycle:
+        await cycle.checkpoint()
     async for page in client.iter_pages():
+        if cycle:
+            await cycle.checkpoint()
         pages += 1
         listed += len(page.advertisers)
         for advertiser in page.advertisers:
@@ -222,10 +231,16 @@ async def run_cycle(
             and min(item.created_at for item in page.advertisers) < watermark
         ):
             break
+        if cycle:
+            await cycle.checkpoint()
 
     detailed: list[SyncedAdvertiser] = []
     for index, advertiser in enumerate(advertisers):
+        if cycle:
+            await cycle.checkpoint()
         parameters = await client.fetch_url_parameters(advertiser.uuid)
+        if cycle:
+            await cycle.checkpoint()
         detailed.append(SyncedAdvertiser(advertiser, parameters))
         if index + 1 < len(advertisers):
             await asyncio.sleep(settings.detail_delay_seconds)
@@ -234,14 +249,15 @@ async def run_cycle(
         (advertiser.created_at for advertiser in advertisers),
         default=watermark,
     )
-    database_rows = await store.commit_sync(
-        source_key=source_key,
-        profiles=profiles,
-        rows=tuple(detailed),
-        latest_created_at=latest_created_at,
-        full=full,
-        completed_at=completed_at,
-    )
+    async with database_section(cycle):
+        database_rows = await store.commit_sync(
+            source_key=source_key,
+            profiles=profiles,
+            rows=tuple(detailed),
+            latest_created_at=latest_created_at,
+            full=full,
+            completed_at=completed_at,
+        )
     return AdvertiserSyncSummary(
         full=full,
         pages=pages,
@@ -266,12 +282,13 @@ def _client_config(
 
 def _controller_http_client(
     settings: AdvertiserWorkerSettings, tenant_alias: str, request_class: RequestClass,
+    *, before_request=None,
 ) -> httpx.AsyncClient:
     config = AioControllerConfig(settings.controller_base_url, settings.controller_service_token,
                                  settings.controller_max_wait_seconds)
     return httpx.AsyncClient(
         base_url=settings.aio_base_url.rstrip("/"),
-        transport=AioControllerTransport(config, tenant_alias=tenant_alias, request_class=request_class),
+        transport=AioControllerTransport(config, tenant_alias=tenant_alias, request_class=request_class, before_request=before_request),
         follow_redirects=False,
     )
 
@@ -284,14 +301,16 @@ async def _discover_tenants(settings: AdvertiserWorkerSettings, request_class: R
 
 
 @asynccontextmanager
-async def _advertiser_client(settings: AdvertiserWorkerSettings, tenant_id: str, request_class: RequestClass) -> AsyncIterator[AioAdvertiserClient]:
+async def _advertiser_client(settings: AdvertiserWorkerSettings, tenant_id: str, request_class: RequestClass,
+                             cycle: AdvertiserCycle | None = None) -> AsyncIterator[AioAdvertiserClient]:
     config = _client_config(settings, tenant_id)
     if not settings.controller_enabled:
         async with AioAdvertiserClient(config) as client:
             yield client
         return
     alias = TENANT_CONTROLLER_ALIASES[tenant_id]
-    async with _controller_http_client(settings, alias, request_class) as raw:
+    options = {"before_request": cycle.checkpoint} if cycle else {}
+    async with _controller_http_client(settings, alias, request_class, **options) as raw:
         async with AioAdvertiserClient(config, client=raw) as client:
             yield client
 
@@ -302,6 +321,7 @@ async def run_once(
     profiles: tuple[str, ...] | None = None,
     request_class: RequestClass = "scheduled",
     manual_profiles: tuple[str, ...] = (),
+    coordinator: AdvertiserCoordinator | None = None,
 ) -> AdvertiserSyncSummary:
     store = AioAdvertiserStore(database_conninfo())
     selected_profiles = frozenset(profiles or settings.profiles)
@@ -323,14 +343,19 @@ async def run_once(
             LOG.info("AIO tenant skipped: tenant=%s", tenant.name)
             continue
         tenant_class = "manual" if set(profiles).intersection(manual_profiles) else request_class
-        async with _advertiser_client(settings, tenant.uuid, tenant_class) as client:
-            summary = await run_cycle(
-                settings,
-                store,
-                client,
-                tenant_id=tenant.uuid,
-                profiles=profiles,
-            )
+        while True:
+            cycle = await coordinator.begin_cycle(profiles, manual=tenant_class == "manual") if coordinator else None
+            try:
+                async with _advertiser_client(settings, tenant.uuid, tenant_class, cycle) as client:
+                    options = {"cycle": cycle} if cycle else {}
+                    summary = await run_cycle(
+                        settings, store, client, tenant_id=tenant.uuid, profiles=profiles, **options,
+                    )
+                break
+            except CycleSuperseded:
+                if tenant_class == "manual":
+                    raise
+                LOG.info("Advertiser background snapshot discarded for manual refresh: profiles=%s", ",".join(profiles))
         summaries.append(summary)
         LOG.info(
             "AIO tenant advertiser sync complete: tenant=%s profiles=%s full=%s "
@@ -353,9 +378,61 @@ async def run_once(
     )
 
 
+async def _serve_controlled(settings: AdvertiserWorkerSettings, store: AioAdvertiserStore) -> None:
+    coordinator = AdvertiserCoordinator(settings.profiles)
+
+    async def manual_refresh(profile: str) -> None:
+        succeeded = False
+        try:
+            await run_once(settings, profiles=(profile,), request_class="manual", coordinator=coordinator)
+            succeeded = True
+            LOG.info("AIO advertiser sync complete: trigger=manual profile=%s", profile)
+        except Exception:
+            LOG.exception("AIO manual advertiser sync failed: profile=%s", profile)
+        # Keep the reservation until the existing audit row is finalized. A DB
+        # outage must not make the producer start the same refresh a second time.
+        while True:
+            try:
+                await store.complete_refresh_profiles((profile,), succeeded=succeeded)
+                break
+            except Exception:
+                LOG.exception("Unable to finalize advertiser refresh: profile=%s", profile)
+                await asyncio.sleep(settings.request_poll_seconds)
+        await coordinator.release_manual(profile)
+
+    async def poll_manual(group: asyncio.TaskGroup) -> None:
+        while True:
+            try:
+                eligible = coordinator.eligible_profiles()
+                claimed = await store.claim_refresh_profiles(eligible) if eligible else ()
+                for profile in await coordinator.reserve_manual(claimed):
+                    # Bounded by enabled profiles: one in-flight manual cycle
+                    # per profile, even after the SQL stale-claim timeout.
+                    group.create_task(manual_refresh(profile))
+            except Exception:
+                LOG.exception("Unable to claim advertiser refresh")
+            await asyncio.sleep(settings.request_poll_seconds)
+
+    async def scheduled() -> None:
+        while True:
+            try:
+                await run_once(settings, request_class="scheduled", coordinator=coordinator)
+                LOG.info("AIO advertiser sync complete: trigger=scheduled")
+            except Exception:
+                LOG.exception("AIO scheduled advertiser sync failed")
+            await asyncio.sleep(settings.sync_seconds)
+
+    async with asyncio.TaskGroup() as group:
+        group.create_task(poll_manual(group))
+        group.create_task(scheduled())
+
+
 async def serve(settings: AdvertiserWorkerSettings) -> None:
     store = AioAdvertiserStore(database_conninfo())
     await store.verify_schema()
+    if settings.controller_enabled:
+        await _serve_controlled(settings, store)
+        return
     loop = asyncio.get_running_loop()
     next_scheduled_at = 0.0
     while True:

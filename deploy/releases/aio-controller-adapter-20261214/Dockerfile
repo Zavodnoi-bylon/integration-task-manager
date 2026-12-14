@@ -3,6 +3,7 @@ ARG BASE_IMAGE=aio-controller-worker-base:20261214
 FROM ${BASE_IMAGE} AS candidate
 COPY --chown=10001:10001 controller.py /app/app/integrations/aio/controller.py
 COPY --chown=10001:10001 worker.py /app/app/workers/aio_advertisers.py
+COPY --chown=10001:10001 advertiser_scheduling.py /app/app/workers/advertiser_scheduling.py
 
 FROM candidate AS test
 COPY --chown=10001:10001 tests /tmp/controller-tests

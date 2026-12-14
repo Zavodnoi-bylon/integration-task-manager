@@ -59,6 +59,7 @@ class AioControllerTransport(httpx.AsyncBaseTransport):
         request_class: RequestClass, client: httpx.AsyncClient | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
+        before_request: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         if tenant_alias not in TENANT_ALIASES:
             raise ValueError("Unsupported AIO controller tenant alias")
@@ -75,6 +76,7 @@ class AioControllerTransport(httpx.AsyncBaseTransport):
         )
         self._sleep = sleep
         self._clock = clock
+        self._before_request = before_request
 
     async def aclose(self) -> None:
         if self._owns_client:
@@ -181,6 +183,8 @@ class AioControllerTransport(httpx.AsyncBaseTransport):
         return httpx.Response(status, content=body.encode("utf-8"), headers=headers, request=request)
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self._before_request:
+            await self._before_request()
         operation, payload = self._operation(request)
         deadline = self._clock()+self.config.max_wait_seconds
         submission = {"operation": operation, "tenant": self.tenant_alias,
