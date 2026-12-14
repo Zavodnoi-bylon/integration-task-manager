@@ -5,18 +5,22 @@ import asyncio
 import json
 import logging
 import os
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
 
+import httpx
 from dotenv import load_dotenv
 
 from app.integrations.aio import (
     AioAdvertiserClient,
     AioClientConfig,
+    AioTenant,
     discover_available_tenants,
 )
+from app.integrations.aio.controller import AioControllerConfig, AioControllerTransport, RequestClass
 from app.services.aio_advertiser_store import (
     AioAdvertiserStore,
     SeedAdvertiser,
@@ -32,6 +36,20 @@ TENANT_PROFILES = {
     "1511e872-c02f-419b-a73d-01b7ef9a4eaa": ("kalisto",),  # Traffic Angels
     "71bf7226-d6a6-4074-a7bc-ce8e61865e1f": ("mephisto",),  # TheRaw Gambling
 }
+
+
+TENANT_CONTROLLER_ALIASES = {
+    "5b758a0a-6b0f-4c69-9f11-9f084c722324": "ai-buying-g",
+    "1511e872-c02f-419b-a73d-01b7ef9a4eaa": "ta",
+    "71bf7226-d6a6-4074-a7bc-ce8e61865e1f": "theraw",
+}
+
+
+def _controller_enabled() -> bool:
+    raw = os.getenv("AIO_ADVERTISER_CONTROLLER_ENABLED", "false").strip().lower()
+    if raw not in {"true", "1", "yes", "on", "false", "0", "no", "off"}:
+        raise RuntimeError("Invalid AIO_ADVERTISER_CONTROLLER_ENABLED")
+    return raw in {"true", "1", "yes", "on"}
 
 
 def _required(name: str) -> str:
@@ -60,6 +78,15 @@ class AdvertiserWorkerSettings:
     detail_delay_seconds: float = 1.1
     page_size: int = 100
     max_pages: int = 100
+    controller_enabled: bool = False
+    controller_base_url: str = ""
+    controller_service_token: str = field(default="", repr=False)
+    controller_max_wait_seconds: float = 600.0
+
+    def __post_init__(self) -> None:
+        if self.controller_enabled:
+            AioControllerConfig(self.controller_base_url, self.controller_service_token,
+                                self.controller_max_wait_seconds)
 
     @classmethod
     def from_env(cls) -> AdvertiserWorkerSettings:
@@ -84,8 +111,9 @@ class AdvertiserWorkerSettings:
         )
         if not path.is_absolute():
             path = Path(__file__).resolve().parents[2] / path
+        controller_enabled = _controller_enabled()
         return cls(
-            aio_token=_required("AIO_TOKEN"),
+            aio_token=(os.getenv("AIO_TOKEN", "").strip() if controller_enabled else _required("AIO_TOKEN")),
             profiles=profiles,
             catalog_path=path,
             aio_base_url=os.getenv(
@@ -105,6 +133,10 @@ class AdvertiserWorkerSettings:
             ),
             page_size=int(os.getenv("AIO_ADVERTISER_PAGE_SIZE", "100")),
             max_pages=int(os.getenv("AIO_ADVERTISER_MAX_PAGES", "100")),
+            controller_enabled=controller_enabled,
+            controller_base_url=os.getenv("AIO_CONTROLLER_BASE_URL", "").strip(),
+            controller_service_token=os.getenv("AIO_CONTROLLER_SERVICE_TOKEN", "").strip(),
+            controller_max_wait_seconds=_positive_float("AIO_CONTROLLER_MAX_WAIT_SECONDS", "600"),
         )
 
 
@@ -224,7 +256,7 @@ def _client_config(
     tenant_id: str,
 ) -> AioClientConfig:
     return AioClientConfig(
-        token=settings.aio_token,
+        token="controller-managed" if settings.controller_enabled else settings.aio_token,
         tenant_id=tenant_id,
         base_url=settings.aio_base_url,
         page_size=settings.page_size,
@@ -232,19 +264,54 @@ def _client_config(
     )
 
 
+def _controller_http_client(
+    settings: AdvertiserWorkerSettings, tenant_alias: str, request_class: RequestClass,
+) -> httpx.AsyncClient:
+    config = AioControllerConfig(settings.controller_base_url, settings.controller_service_token,
+                                 settings.controller_max_wait_seconds)
+    return httpx.AsyncClient(
+        base_url=settings.aio_base_url.rstrip("/"),
+        transport=AioControllerTransport(config, tenant_alias=tenant_alias, request_class=request_class),
+        follow_redirects=False,
+    )
+
+
+async def _discover_tenants(settings: AdvertiserWorkerSettings, request_class: RequestClass, tenant_alias: str) -> tuple[AioTenant, ...]:
+    if not settings.controller_enabled:
+        return await discover_available_tenants(token=settings.aio_token, base_url=settings.aio_base_url)
+    async with _controller_http_client(settings, tenant_alias, request_class) as client:
+        return await discover_available_tenants(token="controller-managed", base_url=settings.aio_base_url, client=client)
+
+
+@asynccontextmanager
+async def _advertiser_client(settings: AdvertiserWorkerSettings, tenant_id: str, request_class: RequestClass) -> AsyncIterator[AioAdvertiserClient]:
+    config = _client_config(settings, tenant_id)
+    if not settings.controller_enabled:
+        async with AioAdvertiserClient(config) as client:
+            yield client
+        return
+    alias = TENANT_CONTROLLER_ALIASES[tenant_id]
+    async with _controller_http_client(settings, alias, request_class) as raw:
+        async with AioAdvertiserClient(config, client=raw) as client:
+            yield client
+
+
 async def run_once(
     settings: AdvertiserWorkerSettings,
     *,
     profiles: tuple[str, ...] | None = None,
+    request_class: RequestClass = "scheduled",
+    manual_profiles: tuple[str, ...] = (),
 ) -> AdvertiserSyncSummary:
     store = AioAdvertiserStore(database_conninfo())
     selected_profiles = frozenset(profiles or settings.profiles)
     if not selected_profiles or not selected_profiles.issubset(settings.profiles):
         raise ValueError("Requested profiles must be enabled for this worker")
-    tenants = await discover_available_tenants(
-        token=settings.aio_token,
-        base_url=settings.aio_base_url,
-    )
+    if request_class not in {"manual", "scheduled", "bulk"} or not set(manual_profiles).issubset(selected_profiles):
+        raise ValueError("Invalid advertiser request classification")
+    discovery_profiles = frozenset(manual_profiles) or selected_profiles
+    discovery_alias = "theraw" if "mephisto" in discovery_profiles else "ta"
+    tenants = await _discover_tenants(settings, "manual" if manual_profiles else request_class, discovery_alias)
     summaries: list[AdvertiserSyncSummary] = []
     for tenant in tenants:
         profiles = tuple(
@@ -255,9 +322,8 @@ async def run_once(
         if not profiles:
             LOG.info("AIO tenant skipped: tenant=%s", tenant.name)
             continue
-        async with AioAdvertiserClient(
-            _client_config(settings, tenant.uuid)
-        ) as client:
+        tenant_class = "manual" if set(profiles).intersection(manual_profiles) else request_class
+        async with _advertiser_client(settings, tenant.uuid, tenant_class) as client:
             summary = await run_cycle(
                 settings,
                 store,
@@ -311,6 +377,7 @@ async def serve(settings: AdvertiserWorkerSettings) -> None:
             summary = await run_once(
                 settings,
                 profiles=None if scheduled else claimed_profiles,
+                manual_profiles=claimed_profiles,
             )
             if claimed_profiles:
                 await store.complete_refresh_profiles(
@@ -320,7 +387,7 @@ async def serve(settings: AdvertiserWorkerSettings) -> None:
             LOG.info(
                 "AIO advertiser sync complete: trigger=%s tenants=%d full=%s "
                 "pages=%d listed=%d detailed=%d database_rows=%d",
-                "scheduled" if scheduled else "manual",
+                "manual+scheduled" if scheduled and claimed_profiles else "scheduled" if scheduled else "manual",
                 summary.tenants,
                 summary.full,
                 summary.pages,
