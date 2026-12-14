@@ -1,4 +1,16 @@
-# Task Manager → AIO controller: адаптер (локальный кандидат)
+# Task Manager → AIO controller: production
+
+## Текущий статус — 14 декабря 2026, 16:23 МСК
+
+Подключён только advertiser-sync, image b8347c58eb26, running/restarts0/errors0.
+Первый scheduled cycle всех3направлений завершён, live manual list+parameters прошёл.
+Остальные19контейнеров прежние. Прямого fallback нет, AIO_TOKEN пустой.
+27dependencies/0known vulnerabilities,34focused+5cutover+9receivertests.
+[Фактический выпуск, конфигурация и откат](../deploy/releases/aio-controller-adapter-20261214/DEPLOYMENT.md).
+
+Далее — исторические записи подготовки. Статус OFF и прежние candidate images
+ниже относятся к этапу до разрешённого подключения, а не к текущему production.
+
 
 Статус: локальный адаптер реализован и проверен; **этот адаптер в production не выкладывался**.
 Флаг по умолчаниюfalse. До готовности опубликованного Explorer API не включать.

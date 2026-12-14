@@ -12,7 +12,7 @@ import tempfile
 ACTIVE_CONFIG = Path('/opt/team-activity-prod/compose.private.json')
 SERVICE = 'advertiser-sync'
 BASELINE_IMAGE = 'sha256:41ba14f73c658327a21f9ae896bd26a3d2202d5548987f7c4f4f398b8c7d0187'
-CANDIDATE_IMAGE = 'sha256:83e71ac4c7e01dece265106c32e920accf5652fb3793a1e4e9126567b6da3cd9'
+CANDIDATE_IMAGE = 'sha256:b8347c58eb263424ee4dcb8468314c2d15bf865440d35195d03ffb76ca6d359b'
 ORIGIN = 'https://explorer.wisd.me'
 MAX_TOKEN_BYTES = 4096
 SUCCESS = '{"ok":true,"candidate_prepared":true,"runtime_changed":false}\n'
