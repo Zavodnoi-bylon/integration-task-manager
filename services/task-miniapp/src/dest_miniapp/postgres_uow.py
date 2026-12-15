@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .creation_diagnostics import creation_snapshot
+
 import secrets
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -101,9 +103,10 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     aggregate.ticket_type != "general" or context.source_draft is not None
                 ):
                     raise AccessDenied("buyers can create only general tickets")
+                draft = None
                 if context.source_draft is not None:
                     draft = await (await connection.execute(
-                        "SELECT status,version FROM ticketing.ticket_drafts "
+                        "SELECT status,version,form_state FROM ticketing.ticket_drafts "
                         "WHERE draft_id=%s AND profile_key=%s AND author_user_id=%s FOR UPDATE",
                         (context.source_draft.draft_id, context.profile_key, actor_id),
                     )).fetchone()
@@ -133,6 +136,7 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                             aggregate.new_advertiser,
                             idempotency.namespace,
                             now, now, Jsonb({
+                                "creation_settings": creation_snapshot(aggregate, draft["form_state"] if draft else None),
                                 "advertiser_name": aggregate.advertiser_name,
                                 "cap": aggregate.cap,
                                 "cap_mode": aggregate.cap_mode,

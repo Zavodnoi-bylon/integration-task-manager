@@ -362,3 +362,5 @@ Postback-шаблоны:
 - Mephisto: `TheRaw`.
 
 Тексты лежат в `content/postbacks/*.txt` и читаются при каждом запросе.
+
+Owner-only draft diagnostics and creation settings: [OWNER_DRAFT_DIAGNOSTICS_20261215](docs/OWNER_DRAFT_DIAGNOSTICS_20261215.md).

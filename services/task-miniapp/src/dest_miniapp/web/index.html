@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="/assets/form-drafts.js" defer></script>
+  <script src="/assets/creation-diagnostics.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -78,6 +79,9 @@
             </div>
             <div class="draft-list" id="draft-list"></div>
             <div class="draft-list" id="draft-recovery-list"></div>
+          </section>
+          <section class="panel hidden" id="owner-drafts-panel">
+            <button class="secondary-button" type="button" id="owner-drafts-open">Все черновики</button>
           </section>
           <form class="panel form-stack" id="create-form">
             <div class="type-switch">
@@ -393,6 +397,34 @@
         <button class="secondary-button" type="button" id="draft-save">Сохранить</button>
         <button class="danger-button" type="button" id="draft-delete">Удалить</button>
         <button class="secondary-button" type="button" id="draft-close">Назад</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="draft-inspection-dialog" aria-labelledby="inspection-title">
+    <div class="form-stack">
+      <h2 id="inspection-title">Все черновики</h2>
+      <div class="dialog-actions">
+        <button type="button" class="secondary-button" id="inspection-back">Назад</button>
+        <button type="button" class="secondary-button" id="inspection-close">Закрыть</button>
+      </div>
+      <form id="inspection-filters" class="form-stack">
+        <label>Бот<select id="inspection-profile"><option value="">Оба бота</option><option value="kalisto">Kalisto</option><option value="mephisto">Mephisto</option></select></label>
+        <label>Состояние<select id="inspection-status"><option value="draft">Черновики</option><option value="submitted">Тикет создан</option></select></label>
+        <label>Автор, Telegram ID, номер черновика или тикета<input id="inspection-search" maxlength="128" type="search" placeholder="Имя или #309"></label>
+        <button class="secondary-button" type="submit">Найти</button>
+      </form>
+      <div id="inspection-content" aria-live="polite"></div>
+    </div>
+  </dialog>
+  <dialog id="rate-confirm-dialog" aria-labelledby="rate-confirm-title">
+    <form method="dialog" class="form-stack">
+      <h2 id="rate-confirm-title">В оффере указана ставка</h2>
+      <p>Найдено: <strong id="rate-confirm-values"></strong></p>
+      <p>Сейчас выбрано «Без ставки». Добавить ставку из оффера в нейминг?</p>
+      <div class="dialog-actions">
+        <button class="primary-button" value="include" autofocus>Добавить ставку</button>
+        <button class="secondary-button" value="omit">Создать без ставки</button>
+        <button class="secondary-button" value="cancel">Назад</button>
       </div>
     </form>
   </dialog>

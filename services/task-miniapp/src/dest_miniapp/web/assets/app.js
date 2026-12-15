@@ -57,6 +57,7 @@
   let createExitPending = null;
   let draftExitPending = null;
   let createSubmitting = false;
+  let draftInspector = null;
 
   document.addEventListener("DOMContentLoaded", boot);
 
@@ -175,6 +176,8 @@
       watchDestinationForm("create"); watchDestinationForm("draft");
       for (const save of Object.values(formSaves)) save?.flush().catch(() => {});
     });
+    draftInspector = window.CreationDiagnostics?.create({api, escapeHtml, formatDate});
+    $("#owner-drafts-open").addEventListener("click", openDraftInspection);
     $("#retry-button").addEventListener("click", () => location.reload());
     $("#back-button").addEventListener("click", goBack);
     tg?.BackButton?.onClick(goBack);
@@ -347,6 +350,7 @@
     $("#bottom-nav button[data-page='tools']").classList.toggle("hidden", state.me.capabilities.tools === false);
     $("#bottom-nav").classList.toggle("buyer-mode", !destinationAllowed);
     $("#drafts-panel").classList.toggle("hidden", state.me.capabilities.offer_drafts === false);
+    $("#owner-drafts-panel").classList.toggle("hidden", !state.me.capabilities.inspect_drafts);
     $("#advertiser-tails-panel").classList.toggle("hidden", !advertiserTailsAllowed());
     const analyticsUrl = state.me.links?.analytics || "";
     const analyticsAvailable = Boolean(analyticsUrl);
@@ -440,6 +444,8 @@
   }
 
   function goBack() {
+    if ($("#rate-confirm-dialog")?.open) { $("#rate-confirm-dialog").close("cancel"); return; }
+    if ($("#draft-inspection-dialog")?.open) { draftInspector?.back(); return; }
     if ($("#draft-dialog")?.open) { closeDraft(); return; }
     if ($("#ticket-delete-dialog")?.open) {
       $("#ticket-delete-dialog").close("cancel");
@@ -710,6 +716,7 @@
       $("#page-title").innerHTML = `Тикет #${publicTicketNumber(ticket)}<span>.</span>`;
       $("#page-subtitle").textContent = typeLabel(ticket.ticket_type);
       renderTicketDetail(ticket);
+      loadCreationSettings(ticket.ticket_id);
       if (preserveComposer && refreshing) {
         const composer = $("#message-body");
         if (composer) {
@@ -746,6 +753,7 @@
         <div class="action-row detail-action-row">${buyingFlagButton(ticket)}${actionButtons(ticket)}${deleteTicketButton()}</div>
         ${destination}
       </header>
+      ${state.me?.capabilities.inspect_drafts ? '<section class="composer" id="ticket-creation-settings"></section>' : ""}
       <section class="timeline"><h3>Переписка</h3>${publicMessages}</section>
       ${internal}
       ${ticket.status !== "completed" ? `<form class="composer" id="message-form">
@@ -996,10 +1004,11 @@
         payload.form_state = captureDestinationForm("create");
         const entry = formSaves.create.entry;
         result = await window.DestinationDrafts.submitWithRecovery(
-          () => api(`/api/drafts/${entry.draft_id}/submit`, { method: "POST", body: payload }),
+          () => submitWithRateGuard(`/api/drafts/${entry.draft_id}/submit`, payload, "create"),
           () => api(`/api/drafts/form/${entry.form_id}`, { timeoutMs: 10000 }),
           payload.form_state,
         );
+        if (!result) return;
         await formSaves.create.discard();
         formSaves.create = null;
       } else result = await api("/api/tickets", { method: "POST", body: payload });
@@ -1227,6 +1236,47 @@
     ].filter(([, missing]) => missing).map(([field]) => field).concat(missingLandingFields(prefix));
   }
 
+  async function openDraftInspection() {
+    if (!state.me?.capabilities.inspect_drafts || !draftInspector) return;
+    if (needsCreateSave()) return leaveCreation(openDraftInspection);
+    draftInspector.open();
+  }
+
+  async function submitWithRateGuard(path, payload, context) {
+    try { return await api(path, {method: "POST", body: payload}); }
+    catch (error) {
+      if (error.code !== "rate_confirmation_required" || !window.CreationDiagnostics) throw error;
+      const choice = await window.CreationDiagnostics.confirmRate(error.rateCandidates || []);
+      if (!["include", "omit"].includes(choice)) return null;
+      if (choice === "include") {
+        payload.mephisto_naming.no_rate = false;
+        if (payload.form_state) payload.form_state.no_rate = false;
+        $(context === "draft" ? "#draft-mephisto-no-rate" : "#mephisto-no-rate").checked = false;
+      } else {
+        payload.rate_omission_confirmed = true;
+        if (payload.form_state) payload.form_state.rate_omission_confirmed = true;
+      }
+      return api(path, {method: "POST", body: payload});
+    }
+  }
+
+  async function loadCreationSettings(ticketId) {
+    if (!state.me?.capabilities.inspect_drafts || !window.CreationDiagnostics) return;
+    const target = $("#ticket-creation-settings");
+    if (!target) return;
+    target.innerHTML = '<p role="status">Загрузка настроек создания…</p>';
+    try {
+      const result = await api(`/api/tickets/${ticketId}/creation-settings`);
+      if (state.currentTicket?.ticket_id !== ticketId || target !== $("#ticket-creation-settings")) return;
+      const note = result.source === "partial_history" ? "Для старого тикета сохранилась только часть настроек." : result.source === "submitted_draft" ? "Настройки восстановлены из отправленного черновика." : "Снимок настроек на момент создания тикета.";
+      target.innerHTML = `<details><summary>Настройки при создании</summary><p class="muted">${note}</p>${window.CreationDiagnostics.settingsMarkup(result.profile_key, result.values, escapeHtml)}</details>`;
+    } catch (error) {
+      if (target !== $("#ticket-creation-settings")) return;
+      target.innerHTML = `<p role="alert">${escapeHtml(error.message)}</p><button type="button" id="creation-settings-retry">Повторить</button>`;
+      $("#creation-settings-retry").addEventListener("click", () => loadCreationSettings(ticketId));
+    }
+  }
+
   async function loadDrafts() {
     const panel = $("#drafts-panel");
     const list = $("#draft-list");
@@ -1264,6 +1314,7 @@
       result[`${field}_custom`] = value(`#${mephisto}-${field}-custom`);
       result[`${field}_override`] = state.mephistoNamingManual[context][field];
     }
+    result.advertiser_name = $(draft ? "#draft-advertiser-select" : "#advertiser-select").selectedOptions?.[0]?.textContent?.trim() || "";
     result.no_rate = $(`#${mephisto}-no-rate`).checked === true;
     result.multigeo = $(`#${mephisto}-multigeo`).checked === true;
     return result;
@@ -1677,7 +1728,8 @@
     } catch (error) { $("#draft-form").inert = false; toast(error.message); return; }
     draftMutationPending = true; setDraftButtons(true);
     try {
-      const result = await api(`/api/drafts/${state.currentDraft.draft_id}/submit`, { method: "POST", body: draftPayload(true) });
+      const result = await submitWithRateGuard(`/api/drafts/${state.currentDraft.draft_id}/submit`, draftPayload(true), "draft");
+      if (!result) return;
       if (state.currentDraft?.draft_id !== draftId) return;
       await formSaves.draft?.discard(); formSaves.draft = null;
       await closeDraft({ skipSave: true });
@@ -2206,6 +2258,7 @@
         clearMutationKey(storageKey);
       }
       const error = friendlyError(response.status, detail);
+      error.rateCandidates = data.rate_candidates;
       error.code = data.code; error.draftVersion = data.draft_version; error.draftId = data.draft_id;
       throw error;
     }

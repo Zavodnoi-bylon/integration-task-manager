@@ -20,6 +20,7 @@ from .dto import (
     TicketDraftSummary,
 )
 from .models import Actor, TelegramIdentity
+from .creation_diagnostics import CreationSettings, InspectedDraftSummary, InspectedDraftDetail
 
 
 class GatewayError(RuntimeError):
@@ -109,6 +110,14 @@ class MiniAppGateway(Protocol):
     async def get_postback(
         self, *, profile_key: str, actor: Actor, key: str
     ) -> PostbackDetail: ...
+
+    async def inspect_drafts(self, *, profile_key: str, actor: Actor,
+        profile: str | None = None, status: str | None = "draft", search: str = "",
+        page: int = 1, page_size: int = 30) -> Page[InspectedDraftSummary]: ...
+
+    async def inspect_draft(self, *, profile_key: str, actor: Actor, draft_id: int) -> InspectedDraftDetail: ...
+
+    async def inspect_ticket_settings(self, *, profile_key: str, actor: Actor, ticket_id: int) -> CreationSettings: ...
 
     async def list_drafts(
         self, *, profile_key: str, actor: Actor

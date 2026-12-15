@@ -67,7 +67,8 @@ class PathPrefixTests(unittest.TestCase):
             assets = re.findall(
                 r'(?:src|href)="(/[^\"]+/assets/[^\"]+)"', response.text
             )
-            self.assertEqual(len(assets), 3)
+            self.assertEqual(len(assets), 4)
+            self.assertTrue(any("creation-diagnostics.js?v=" in asset for asset in assets))
             for asset in assets:
                 self.assertTrue(asset.startswith("/" + profile + "/assets/"))
                 self.assertRegex(asset, r"\?v=[a-f0-9]{12}$")

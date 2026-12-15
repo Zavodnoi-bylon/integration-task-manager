@@ -23,6 +23,10 @@ from .dto import (
     TicketDraftDetail,
     TicketDraftSummary,
 )
+from .creation_diagnostics import (
+    CreationSettings, InspectedDraftSummary, InspectedDraftDetail, historical_settings,
+)
+from .permissions import can_inspect_drafts
 from .domain import InvalidTransition
 from .gateway import AccessDenied, AdvertiserQuery, ResourceNotFound, TicketQuery
 from .models import Actor, TelegramIdentity
@@ -636,6 +640,70 @@ class PostgresMiniAppGateway:
             raise ResourceNotFound from None
         return PostbackDetail(key=key, name=name, template=template)
 
+    async def inspect_drafts(
+        self, *, profile_key: str, actor: Actor, profile: str | None = None,
+        status: str | None = "draft", search: str = "", page: int = 1, page_size: int = 30,
+    ) -> Page[InspectedDraftSummary]:
+        self._profile(profile_key)
+        if not can_inspect_drafts(actor):
+            raise AccessDenied
+        if profile not in (None, "kalisto", "mephisto") or status not in (None, "draft", "submitted"):
+            raise ValueError("invalid draft filter")
+        if not 1 <= page_size <= 100 or page < 1:
+            raise ValueError("invalid page")
+        where = ["d.profile_key IN ('kalisto','mephisto')", "d.status IN ('draft','submitted')"]
+        params = []
+        if profile:
+            where.append("d.profile_key=%s"); params.append(profile)
+        if status:
+            where.append("d.status=%s"); params.append(status)
+        if search.strip():
+            where.append("(strpos(lower(u.display_name),lower(%s))>0 OR u.telegram_user_id::text=%s OR d.draft_id::text=%s OR t.ticket_number::text=%s)")
+            term = search.strip(); number = term.removeprefix('#').lstrip('0') or '0'
+            params.extend((term, term, number, number))
+        sql = _INSPECTION_SQL + " WHERE " + " AND ".join(where)
+        async with self._database.pool.connection() as connection:
+            total = await (await connection.execute("SELECT count(*) AS n FROM (" + sql + ") counted", params)).fetchone()
+            rows = await (await connection.execute(sql + " ORDER BY d.updated_at DESC,d.draft_id DESC LIMIT %s OFFSET %s",
+                                                   (*params, page_size, (page-1)*page_size))).fetchall()
+        return Page(items=[_inspected_summary(row) for row in rows], total=total['n'],
+                    page=page, page_size=page_size, has_next=page*page_size < total['n'])
+
+    async def inspect_draft(self, *, profile_key: str, actor: Actor, draft_id: int) -> InspectedDraftDetail:
+        self._profile(profile_key)
+        if not can_inspect_drafts(actor):
+            raise AccessDenied
+        async with self._database.pool.connection() as connection:
+            row = await (await connection.execute(
+                _INSPECTION_SQL + " WHERE d.draft_id=%s AND d.profile_key IN ('kalisto','mephisto') AND d.status IN ('draft','submitted')",
+                (draft_id,),
+            )).fetchone()
+        if row is None:
+            raise ResourceNotFound
+        detail = _draft_detail(row)
+        if not detail.advertiser_name and row.get('inspection_advertiser_name'):
+            detail = detail.model_copy(update={'advertiser_name': row['inspection_advertiser_name']})
+        return InspectedDraftDetail(**_inspected_summary(row).model_dump(), draft=detail)
+
+    async def inspect_ticket_settings(self, *, profile_key: str, actor: Actor, ticket_id: int) -> CreationSettings:
+        self._profile(profile_key)
+        if not can_inspect_drafts(actor):
+            raise AccessDenied
+        # The normal card ACL remains authoritative, including profile isolation.
+        await self.get_ticket_view(profile_key=profile_key, actor=actor, ticket_id=ticket_id)
+        async with self._database.pool.connection() as connection:
+            row = await (await connection.execute(
+                """SELECT d.*,t.profile_key,t.metadata,t.new_advertiser
+                   FROM ticketing.tickets t
+                   LEFT JOIN LATERAL (SELECT * FROM ticketing.ticket_drafts d
+                     WHERE d.ticket_id=t.ticket_id AND d.profile_key=t.profile_key AND d.status='submitted'
+                     ORDER BY d.draft_id DESC LIMIT 1) d ON true
+                   WHERE t.ticket_id=%s AND t.profile_key=%s""", (ticket_id, profile_key),
+            )).fetchone()
+        if row is None:
+            raise ResourceNotFound
+        return historical_settings(row)
+
     async def list_drafts(
         self, *, profile_key: str, actor: Actor
     ) -> list[TicketDraftSummary]:
@@ -1017,6 +1085,19 @@ SELECT d.draft_id,d.profile_key,d.source_body,d.client_comment,d.edited_body,
 FROM ticketing.ticket_drafts d
 JOIN ticketing.telegram_users u ON u.user_id=d.author_user_id
 """
+
+
+_INSPECTION_SQL = (_DRAFT_SQL.replace(
+    "SELECT d.draft_id,", "SELECT a.name AS inspection_advertiser_name,u.display_name AS owner_name,u.telegram_user_id AS owner_telegram_user_id,t.ticket_number,d.draft_id,", 1,
+) + " LEFT JOIN ticketing.tickets t ON t.ticket_id=d.ticket_id AND t.profile_key=d.profile_key "
+    " LEFT JOIN ticketing.advertiser_catalog a ON a.profile_key=d.profile_key AND a.catalog_key=COALESCE(d.advertiser_key,d.form_state->>'advertiser') ")
+
+
+def _inspected_summary(row: dict[str, Any]) -> InspectedDraftSummary:
+    return InspectedDraftSummary(**_draft_summary(row).model_dump(),
+        profile_key=row['profile_key'], owner_name=row['owner_name'],
+        owner_telegram_user_id=row['owner_telegram_user_id'], status=row['status'],
+        ticket_number=row['ticket_number'])
 
 
 def _actor(row: dict[str, Any]) -> Actor:

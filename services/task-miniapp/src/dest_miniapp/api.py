@@ -84,7 +84,8 @@ from .gateway import (
 )
 from .landings import LandingInputError, parse_landings
 from .models import Actor
-from .permissions import can_delete_tickets
+from .permissions import can_delete_tickets, can_inspect_drafts
+from .creation_diagnostics import CreationSettings, InspectedDraftSummary, InspectedDraftDetail, explicit_rate_candidates
 from .sessions import SessionRecord, SessionStore, csrf_matches
 from .settings import Settings
 from .use_cases import (
@@ -195,6 +196,11 @@ def create_app(
         ):
             raise AccessDenied("buyers have only ordinary tickets")
         return Authenticated(actor=actor, session=record)
+
+    @app.exception_handler(RateConfirmationRequired)
+    async def rate_confirmation_handler(_request: Request, exc: RateConfirmationRequired):
+        return _error_response(422, 'В оффере указана ставка, но выбрано «Без ставки». Подтвердите выбор.',
+                               code="rate_confirmation_required", rate_candidates=exc.candidates)
 
     @app.exception_handler(ResourceNotFound)
     async def not_found_handler(_request: Request, _exc: ResourceNotFound):
@@ -376,6 +382,7 @@ def create_app(
             ) else {},
             "capabilities": {
                 "delete_tickets": can_delete_tickets(actor),
+                "inspect_drafts": can_inspect_drafts(actor),
                 "analytics_compact": (
                     settings.analytics_compact_enabled
                     and not actor.is_buyer(settings.profile_key)
@@ -495,6 +502,38 @@ def create_app(
             ),  # type: ignore[arg-type]
         )
         return _validate_output(Page[TicketSummary], result)
+
+    @app.get("/api/owner/drafts")
+    async def owner_drafts(
+        auth: Authenticated = Depends(authenticated),
+        profile: Literal["kalisto", "mephisto"] | None = None,
+        status: Literal["draft", "submitted"] | None = "draft",
+        search: str = Query(default="", max_length=128),
+        page: int = Query(default=1, ge=1), page_size: int = Query(default=30, ge=1, le=100),
+    ):
+        if not can_inspect_drafts(auth.actor):
+            raise AccessDenied
+        result = await gateway.inspect_drafts(profile_key=settings.profile_key, actor=auth.actor,
+            profile=profile, status=status, search=search, page=page, page_size=page_size)
+        return _validate_output(Page[InspectedDraftSummary], result)
+
+    @app.get("/api/owner/drafts/{draft_id}")
+    async def owner_draft(draft_id: int, auth: Authenticated = Depends(authenticated)):
+        if not can_inspect_drafts(auth.actor):
+            raise AccessDenied
+        if draft_id <= 0:
+            raise ResourceNotFound
+        result = await gateway.inspect_draft(profile_key=settings.profile_key, actor=auth.actor, draft_id=draft_id)
+        return _validate_output(InspectedDraftDetail, result)
+
+    @app.get("/api/tickets/{ticket_id}/creation-settings")
+    async def ticket_creation_settings(ticket_id: int, auth: Authenticated = Depends(authenticated)):
+        if not can_inspect_drafts(auth.actor):
+            raise AccessDenied
+        if ticket_id <= 0:
+            raise ResourceNotFound
+        result = await gateway.inspect_ticket_settings(profile_key=settings.profile_key, actor=auth.actor, ticket_id=ticket_id)
+        return _validate_output(CreationSettings, result)
 
     @app.get("/api/drafts")
     async def drafts(auth: Authenticated = Depends(authenticated)):
@@ -1141,12 +1180,21 @@ def _validate_draft_shape(profile_key: str, payload: DraftSaveInput) -> None:
         )
 
 
+class RateConfirmationRequired(Exception):
+    def __init__(self, candidates: list[str]):
+        self.candidates = candidates
+
+
 def _validate_destination_submission(profile_key: str, payload: object) -> None:
     if not isinstance(payload, (DestinationTicketCreate, DestinationDraftSubmitInput)):
         return
     _validate_cap_pair(payload.cap, payload.cap_mode)
     if profile_key != "mephisto" and payload.mephisto_naming is not None:
         raise HTTPException(status_code=422, detail="Mephisto naming requires a Mephisto Destination")
+    if profile_key == "mephisto" and payload.mephisto_naming is not None and payload.mephisto_naming.no_rate:
+        candidates = explicit_rate_candidates(payload.body)
+        if candidates and not payload.rate_omission_confirmed:
+            raise RateConfirmationRequired(candidates)
     if profile_key == "kalisto":
         if payload.details is None:
             raise HTTPException(
@@ -1191,7 +1239,9 @@ def _versioned_index(web_root: Path, path_prefix: str = "") -> str:
     html = (web_root / "index.html").read_text(encoding="utf-8")
     if path_prefix:
         html = html.replace('<html lang="ru">', f'<html lang="ru" data-miniapp-base-path="{path_prefix}">', 1)
-    for asset in ("styles.css", "form-drafts.js", "app.js"):
+    for asset in ("styles.css", "form-drafts.js", "creation-diagnostics.js", "app.js"):
+        if f'"/assets/{asset}"' not in html:
+            continue
         version = hashlib.sha256((web_root / "assets" / asset).read_bytes()).hexdigest()[:12]
         html = html.replace(f'"/assets/{asset}"', f'"{path_prefix}/assets/{asset}?v={version}"')
     return html

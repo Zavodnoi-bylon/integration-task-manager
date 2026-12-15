@@ -274,6 +274,7 @@ class MephistoNamingDraftInput(MephistoNamingInput):
 
 
 class DestinationTicketCreate(StrictInput):
+    rate_omission_confirmed: StrictBool = False
     type: Literal["destination"]
     advertiser: AdvertiserInput
     cap: CapValue
@@ -296,6 +297,8 @@ class DestinationFormState(StrictInput):
     client_comment: str = Field(default="", max_length=16_384)
     advertiser: str = Field(default="", max_length=128)
     advertiser_search: str = Field(default="", max_length=128)
+    advertiser_name: str = Field(default="", max_length=256)
+    rate_omission_confirmed: StrictBool = False
     new_advertiser: str = Field(default="", max_length=256)
     cap: str = Field(default="", max_length=64)
     cap_mode: CapMode = "lifetime"
@@ -391,6 +394,7 @@ class GeneralDraftSubmitInput(DraftVersionInput):
 
 
 class DestinationDraftSubmitInput(DraftVersionInput):
+    rate_omission_confirmed: StrictBool = False
     type: Literal["destination"]
     advertiser: AdvertiserInput
     cap: CapValue

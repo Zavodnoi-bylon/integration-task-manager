@@ -15,7 +15,8 @@ class AssetVersionTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.headers['cache-control'],'no-store')
         urls=re.findall(r'(?:src|href)="(/assets/[^"]+)"',response.text)
-        self.assertEqual(len(urls),3)
+        self.assertEqual(len(urls),4)
+        self.assertTrue(any("/creation-diagnostics.js?v=" in url for url in urls))
         for url in urls:
             self.assertRegex(url,r'\?v=[0-9a-f]{12}$')
             versioned=client.get(url);plain=client.get(urlsplit(url).path)
