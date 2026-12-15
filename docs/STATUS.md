@@ -1,3 +1,12 @@
+## Owner drafts/settings and rate warning — ready, not deployed
+
+15 December2026: code `cdcc8f0`, checkpoint `cb35e7b`.221Python/106Node,
+real-profile isolated PostgreSQL and forced-read-only real#309 checks pass.
+OwnerID8989453853 only; new tickets will store creation settings. Fresh audits0.
+Automatic approval blocked production switch pending explicit owner permission;
+working images remain Kalisto2daa1d7e70e9/Mephisto3cab37a6626b.
+[Implementation, tests and pending rollout](OWNER_DRAFT_DIAGNOSTICS_20261215.md).
+
 ## Mephisto: параметры URL в «Важно» — 15 декабря 2026, 14:25 МСК
 
 Query-пары со скобками удаляются из готового URL и сохраняются буквально в

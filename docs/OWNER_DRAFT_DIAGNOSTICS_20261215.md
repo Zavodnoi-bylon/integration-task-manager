@@ -58,3 +58,16 @@ Planned checkpoint/receipt: `/opt/team-activity-prod/changes/owner-diagnostics-2
 Production state must be confirmed in APPLIED/VERIFIED receipts; a built candidate
 alone does not prove deployment. Rollback changes only the two web images using
 the current Compose, preserving all other configuration and database data.
+
+## Prepared rollout, not deployed — 15 December 17:21 Moscow
+
+Implementation `cdcc8f0`; 221 Python/106 Node tests pass. Fresh audits:22 packages
+each,0 vulnerabilities. Real READ ONLY candidate checks in both profiles returned
+Mephisto#309 with its saved no-rate/multigeo flags, denied other users, preserved
+normal cross-profile ticket restrictions. No writes/model calls/test tickets.
+Kalisto candidate8ac48b02ffdc; Mephisto candidate949a14d25665.
+
+Automatic tool approval rejected the production switch because it requires explicit
+permission to deploy and restart both Mini Apps. The command did not execute.
+Current production images remain2daa1d7e70e9/3cab37a6626b. Obtain owner confirmation
+before applying the concrete two-service rollout.
