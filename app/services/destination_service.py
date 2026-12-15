@@ -167,6 +167,7 @@ class DestinationService:
         server_namings: tuple[str, ...] | None = None,
         naming_preferences: dict[str, object] | None = None,
         preserve_source_urls: bool = False,
+        prepared_source_urls: tuple[str, ...] | None = None,
     ) -> DestinationFormatResult:
         advertiser = advertiser.strip()
         source_body = source_body.strip()
@@ -176,6 +177,11 @@ class DestinationService:
             raise ValueError("Advertiser must fit on one line")
         if not source_body:
             raise ValueError("Source offer cannot be empty")
+        if prepared_source_urls is not None and (
+            naming_preferences is None or server_namings is not None
+            or not prepared_source_urls or tuple(prepared_source_urls) != extract_source_urls(source_body)
+        ):
+            raise ValueError("Prepared source URLs require trusted Mephisto input")
         if preserve_source_urls and (
             naming_preferences is None or server_namings is not None
             or url_parameters.strip() or external_id_policy
@@ -247,6 +253,9 @@ class DestinationService:
                 advertiser_context["removable_placeholder_parameters"] = removable
         if preserve_source_urls:
             advertiser_context["destination_url_policy"] = "source_passthrough"
+        if prepared_source_urls is not None:
+            advertiser_context["destination_url_policy"] = "backend_prepared_source"
+            advertiser_context["prepared_source_urls"] = list(prepared_source_urls)
         messages = [
             {"role": "system", "content": self._instructions},
             {
@@ -313,7 +322,7 @@ class DestinationService:
             results = (
                 parse_mephisto_results(content, advertiser=advertiser, cap=cap,
                                        cap_mode=cap_mode, preferences=naming_preferences,
-                                       source_urls=extract_source_urls(source_body) if preserve_source_urls else None)
+                                       source_urls=prepared_source_urls if prepared_source_urls is not None else extract_source_urls(source_body) if preserve_source_urls else None)
                 if naming_preferences is not None
                 else parse_model_results(content, server_namings=server_namings)
             )
@@ -369,15 +378,17 @@ class DestinationService:
                         "Destination model changed the selected advertiser",
                         code="advertiser_naming_changed",
                     )
-                validated_results.append(DestinationResultItem(
-                    naming=item.naming,
-                    url=item.url if preserve_source_urls else validate_destination_url(
-                        source_url=source_url,
-                        result_url=item.url,
+                destination_url = item.url
+                if prepared_source_urls is not None:
+                    destination_url = validate_destination_url(source_url=source_url, result_url=item.url)
+                elif not preserve_source_urls:
+                    destination_url = validate_destination_url(
+                        source_url=source_url, result_url=item.url,
                         external_id_policy=external_id_policy,
                         advertiser_url_parameters=url_parameters,
-                    ),
-                    warnings=item.warnings,
+                    )
+                validated_results.append(DestinationResultItem(
+                    naming=item.naming, url=destination_url, warnings=item.warnings,
                 ))
             results = tuple(validated_results)
         except DestinationContractError as exc:

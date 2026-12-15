@@ -94,6 +94,7 @@ class CanonicalDestinationFormatterAdapter(DestinationFormatterPort):
                     tuple(item.naming for item in parse_landings(request.details.landing_url, request.details.naming)) if request.details else None
                 ),
                 **({"naming_preferences": asdict(request.mephisto_naming)} if request.mephisto_naming is not None else {}),
+                **({"prepared_source_urls": request.prepared_source_urls} if request.prepared_source_urls is not None else {}),
                 **({"preserve_source_urls": True} if request.profile_key == "mephisto" and request.new_advertiser else {}),
             )
         except Exception as exc:
@@ -507,6 +508,7 @@ class PostgresMiniAppGateway:
                 profile_key == "mephisto" and actor.is_supervisor and row["ticket_type_code"] == "general"
             ),
             "conversation": public,
+            "url_parameter_instructions": row.get("url_parameter_instructions") or [],
         }
         if not actor.is_staff:
             return ClientTicketDetail.model_validate(base)
@@ -970,6 +972,7 @@ class PostgresMiniAppGateway:
 _SUMMARY_SQL = """
 SELECT t.ticket_id,t.ticket_number,t.status_code,t.ticket_type_code,t.title,t.description,
        t.important_comment,t.new_advertiser,
+       t.metadata->'url_parameter_instructions' AS url_parameter_instructions,
        t.created_at,t.updated_at,t.closed_at,requester.telegram_user_id
        AS requester_telegram_id,
        requester.display_name AS requester_display_name,

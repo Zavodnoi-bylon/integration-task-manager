@@ -137,6 +137,8 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                                 "cap": aggregate.cap,
                                 "cap_mode": aggregate.cap_mode,
                                 "used_fallback": aggregate.used_fallback,
+                                **({"url_parameter_instructions": list(aggregate.url_parameter_instructions)}
+                                   if aggregate.url_parameter_instructions else {}),
                             }),
                         ),
                     )

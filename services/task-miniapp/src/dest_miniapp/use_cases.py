@@ -24,6 +24,7 @@ from .domain import (
 )
 from .models import Actor
 from .landings import parse_landings
+from .source_url_parameters import prepare_source_urls
 from .permissions import can_delete_tickets
 
 
@@ -221,6 +222,7 @@ class DestinationFormatRequest:
     external_id_policy: tuple[ExternalIdentifierPolicySpec, ...] = ()
     mephisto_naming: MephistoNamingOptions | None = None
     new_advertiser: bool = False
+    prepared_source_urls: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -259,6 +261,7 @@ class PreparedTicketAggregate:
     new_advertiser: bool = False
     advertiser_key: str | None = None
     mephisto_naming: MephistoNamingOptions | None = None
+    url_parameter_instructions: tuple[dict[str, object], ...] = ()
 
 
 class AdvertiserCatalogPort(Protocol):
@@ -495,6 +498,8 @@ class TicketWorkflow:
             if command.details is not None
             else command.body
         )
+        source_parameters = prepare_source_urls(source_body) if command.profile_key == "mephisto" else None
+        has_instructions = bool(source_parameters and source_parameters.instructions)
         request = DestinationFormatRequest(
             profile_key=command.profile_key,
             advertiser_name=advertiser.name,
@@ -502,7 +507,8 @@ class TicketWorkflow:
             technician_note=advertiser.technician_note,
             cap=command.cap,
             cap_mode=command.cap_mode,
-            source_body=source_body,
+            source_body=source_parameters.body if has_instructions else source_body,
+            prepared_source_urls=source_parameters.urls if has_instructions else None,
             details=command.details,
             external_id_policy=advertiser.external_id_policy,
             new_advertiser=is_new_advertiser,
@@ -522,6 +528,8 @@ class TicketWorkflow:
                     raise DestinationFormattingError(
                         "formatter returned no validated results"
                     )
+                if request.prepared_source_urls is not None and tuple(item.url for item in formatted.results) != request.prepared_source_urls:
+                    raise DestinationFormattingError("formatter changed a backend-prepared URL", code="destination_query_changed")
                 if command.details is not None and (
                     tuple(item.naming for item in formatted.results)
                     != tuple(item.naming for item in expected_landings)
@@ -592,6 +600,7 @@ class TicketWorkflow:
             new_advertiser=is_new_advertiser,
             advertiser_key=(command.advertiser.key if isinstance(command.advertiser, CatalogAdvertiser) else None),
             mephisto_naming=request.mephisto_naming,
+            url_parameter_instructions=source_parameters.instructions if has_instructions else (),
         )
 
     async def _prepare_create_aggregate(

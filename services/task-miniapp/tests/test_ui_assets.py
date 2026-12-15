@@ -332,7 +332,7 @@ class UiAssetTests(unittest.TestCase):
         self.assertIn('api("/api/destination-comments")', self.js)
         self.assertIn('payload.important_comment = $("#important-comment").value.trim()', self.js)
         self.assertIn(
-            "importantMarkup(ticket.important_comment, ticket.new_advertiser)",
+            "importantMarkup(ticket.important_comment, ticket.new_advertiser, ticket.url_parameter_instructions)",
             self.js,
         )
         self.assertIn('if (newAdvertiser) lines.push("<p>Новый рекл</p>");', self.js)

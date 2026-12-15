@@ -734,8 +734,8 @@
     const publicMessages = ticket.conversation?.map((item) => messageHtml(item, false)).join("") || '<div class="empty">Переписки пока нет.</div>';
     const internal = ticket.internal_history?.length ? `<section class="internal-box"><h3>Внутренняя история</h3>${ticket.internal_history.map((item) => messageHtml(item, true)).join("")}</section>` : "";
     const destination = ticket.ticket_type === "destination" && ticket.destination_results?.length
-      ? `<div class="destination-results">${ticket.destination_results.map((item, index) => `<section class="destination-result"><h2><button type="button" class="destination-copy" data-copy-destination="${index}" data-copy-field="naming" title="Скопировать нейминг" aria-label="Скопировать нейминг">${escapeHtml(item.naming)}</button></h2><h3>Destination:</h3><p class="destination-url"><button type="button" class="destination-copy" data-copy-destination="${index}" data-copy-field="url" title="Скопировать ссылку" aria-label="Скопировать ссылку">${escapeHtml(item.url)}</button></p>${index === 0 ? importantMarkup(ticket.important_comment, ticket.new_advertiser) : ""}</section>`).join("")}</div>`
-      : `<p class="detail-description">${escapeHtml(ticket.description)}</p>${importantMarkup(ticket.important_comment, ticket.new_advertiser)}`;
+      ? `<div class="destination-results">${ticket.destination_results.map((item, index) => `<section class="destination-result"><h2><button type="button" class="destination-copy" data-copy-destination="${index}" data-copy-field="naming" title="Скопировать нейминг" aria-label="Скопировать нейминг">${escapeHtml(item.naming)}</button></h2><h3>Destination:</h3><p class="destination-url"><button type="button" class="destination-copy" data-copy-destination="${index}" data-copy-field="url" title="Скопировать ссылку" aria-label="Скопировать ссылку">${escapeHtml(item.url)}</button></p>${index === 0 ? importantMarkup(ticket.important_comment, ticket.new_advertiser, ticket.url_parameter_instructions) : ""}</section>`).join("")}</div>`
+      : `<p class="detail-description">${escapeHtml(ticket.description)}</p>${importantMarkup(ticket.important_comment, ticket.new_advertiser, ticket.url_parameter_instructions)}`;
     $("#ticket-detail").innerHTML = `
       <header class="detail-head">
         <div class="ticket-meta"><span>#${publicTicketNumber(ticket)}</span>${statusBadge(ticket.status)}</div>
@@ -864,10 +864,20 @@
     return `<p class="ticket-created">Дата создания: <time datetime="${date.toISOString()}">${formatted} МСК</time></p>`;
   }
 
-  function importantMarkup(comment, newAdvertiser) {
+  function importantMarkup(comment, newAdvertiser, instructions = []) {
     const lines = [];
     if (comment) lines.push(`<p>${escapeHtml(comment)}</p>`);
     if (newAdvertiser) lines.push("<p>Новый рекл</p>");
+    if (instructions.length) {
+      lines.push("<p><strong>Параметры из ссылки рекламодателя:</strong></p>");
+      const multiple = instructions.some(item => item.source_url_index !== 1);
+      let previousIndex = null;
+      for (const item of instructions) {
+        if (multiple && item.source_url_index !== previousIndex) lines.push(`<p>Ссылка ${item.source_url_index}:</p>`);
+        lines.push(`<p><code>${escapeHtml(item.parameter)}=${escapeHtml(item.value)}</code></p>`);
+        previousIndex = item.source_url_index;
+      }
+    }
     if (!lines.length) return "";
     return `<div class="important-comment"><h3>Важно:</h3>${lines.join("")}</div>`;
   }

@@ -70,7 +70,14 @@ class TicketSummary(StrictOutput):
     destination_results: list[DestinationResultOutput] = Field(default_factory=list)
 
 
+class UrlParameterInstruction(StrictOutput):
+    source_url_index: int = Field(ge=1)
+    parameter: str = Field(max_length=16_384)
+    value: str = Field(max_length=16_384)
+
+
 class ClientTicketDetail(TicketSummary):
+    url_parameter_instructions: list[UrlParameterInstruction] = Field(default_factory=list)
     description: str
     is_author: bool
     author_display_name: str = Field(min_length=1, max_length=128)
