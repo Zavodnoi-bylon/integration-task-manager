@@ -14,6 +14,7 @@ _EXTERNAL_ID_RE = re.compile(r"\{external[_-]?id\}|\{externalid\}", re.IGNORECAS
 _AIO_MACRO_RE = re.compile(r"\{\{aio\.[a-zA-Z0-9_.]+\}\}")
 _RAW_PLACEHOLDER_RE = re.compile(r"(?<!\{)\{[^{}\s]{1,128}\}(?!\})")
 _EXACT_RAW_PLACEHOLDER_RE = re.compile(r"^\{[^{}\s]{1,128}\}$")
+_EXACT_DOUBLE_PLACEHOLDER_RE = re.compile(r"^\{\{[^{}\s]{1,128}\}\}$")
 _URL_RE = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 _WARNING_RE = re.compile(r"[a-z0-9_]{1,128}")
 _BARE_PLACEHOLDER_RE = re.compile(
@@ -332,8 +333,12 @@ def composite_placeholder_mappings(
 
 def _is_exact_dynamic_placeholder(value: str) -> bool:
     # Detect complete instruction labels, not substrings of static IDs/values.
+    if _AIO_MACRO_RE.fullmatch(value):
+        return False
     compact = re.sub(r"[\s_-]+", "", value)
-    return bool(_EXACT_RAW_PLACEHOLDER_RE.fullmatch(value) or _BARE_PLACEHOLDER_RE.fullmatch(compact))
+    return bool(_EXACT_RAW_PLACEHOLDER_RE.fullmatch(value)
+                or _EXACT_DOUBLE_PLACEHOLDER_RE.fullmatch(value)
+                or _BARE_PLACEHOLDER_RE.fullmatch(compact))
 
 
 def removable_placeholder_parameters(
@@ -394,6 +399,11 @@ def _validate_aio_macros(url: str) -> None:
 def _allowed_values(source_value: str) -> set[str]:
     allowed = {source_value}
     transformed = source_value
+    if (_EXACT_DOUBLE_PLACEHOLDER_RE.fullmatch(source_value)
+            and not _AIO_MACRO_RE.fullmatch(source_value)):
+        # Reuse only existing explicit mappings. Never wrap an AIO macro in
+        # an extra brace pair or infer an unknown placeholder's meaning.
+        transformed = source_value[1:-1]
     changed = False
     for pattern, replacement in _PLACEHOLDER_REPLACEMENTS:
         transformed, count = pattern.subn(replacement, transformed)

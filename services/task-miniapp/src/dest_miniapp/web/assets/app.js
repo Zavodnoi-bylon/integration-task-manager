@@ -2181,7 +2181,7 @@
     if (!response.ok) {
       let detail = "Ошибка запроса";
       if (response.status >= 500 && options.method === "POST" && /^\/api\/(tickets|drafts\/\d+\/submit)$/.test(path)) {
-        detail = "Сервер вернул ошибку без подробностей. Данные остались в форме. Сообщите технарю.";
+        detail = "Не удалось подтвердить создание тикета. Данные остались в форме. Проверьте список задач перед повторной отправкой. Если тикета нет, сообщите технарю.";
       }
       let data = {};
       try { data = await response.json(); detail = humanError(data.detail); } catch (_) { /* empty */ }

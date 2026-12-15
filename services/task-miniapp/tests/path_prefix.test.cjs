@@ -47,6 +47,9 @@ for(const endpoint of ['/api/tickets','/api/drafts/7/submit']){
   setFetch(async(url,options)=>{keys.push(options.headers['Idempotency-Key']);return {ok:false,status:502,json:async()=>{throw new SyntaxError('HTML upstream error')}};});
   for(let i=0;i<2;i++)await assert.rejects(app.api(endpoint,{method:'POST',body:{type:'destination',body:'Source'}}),error=>{
    assert.equal(error.status,502);
+   assert.match(error.message,/Не удалось подтвердить/);
+   assert.match(error.message,/перед повторной отправкой/);
+   assert.doesNotMatch(error.message,/Тикет не создан/);
    assert.match(error.message,/\u0414\u0430\u043d\u043d\u044b\u0435/);
    assert.match(error.message,/\u0442\u0435\u0445\u043d\u0430\u0440\u044e/);
    return true;
