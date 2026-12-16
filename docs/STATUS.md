@@ -1,3 +1,13 @@
+## Owner diagnostics and rate/GEO guards — deployed16December13:08Moscow
+
+Code50b68f7, explicit owner approval. Kalisto7980f0ddc6c0 and Mephistoc99d3b2a3402
+healthy,restarts0;18othercontainers/env unchanged. Owner-only global draft view,
+creation settings snapshot/history and both Mephisto guards are published.
+Live source hashes, owner/other-user/anonymous access, real#309, HTTPS4assets per
+profile and read-only synthetic rate/GEO rejections verified. No test tickets/model
+replay/schema changes. Earlier pending-release sections below are historical.
+[Receipt, operations and rollback](OWNER_DIAGNOSTICS_PRODUCTION_20261216.md).
+
 ## Multigeo guard — prepared, not deployed,16 December2026
 
 The pending owner-diagnostics/rate-warning release now also confirms MULTIGEO

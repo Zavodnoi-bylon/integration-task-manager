@@ -1,7 +1,7 @@
 # Mephisto: confirmation before overriding explicit GEO with MULTIGEO
 
-16 December 2026. Extends the prepared owner-diagnostics/rate-warning release;
-production deployment is still awaiting explicit owner confirmation.
+16 December 2026: deployed after explicit owner approval at13:07Moscow;
+verified13:08. Code50b68f7. This is part of the owner-diagnostics/rate-warning release.
 
 When Mephisto Destination submission has `mephisto_naming.multigeo=true` and its
 offer text contains explicit countries, the backend returns
@@ -45,15 +45,14 @@ decisions, cancel/retry bounds and persisted snapshot flags. External services u
 stubs; real-data smoke is forced READ ONLY and synthetic conflicting requests stop
 at validation.
 
-Updated full-release candidates and evidence:
-`/opt/team-activity-prod/build/owner-diagnostics-multigeo-20261216/`:
-`BUILT.json`, `TESTED.json`, `REAL_READONLY_VERIFIED.json`.
-These supersede the prepared15December candidates. Working services still run
-Kalisto2daa1d7e70e9 and Mephisto3cab37a6626b.
+Production evidence: `/opt/team-activity-prod/changes/owner-diagnostics-multigeo-20261216/`:
+`APPLIED.json`, `VERIFIED.json`, private Compose/container checkpoints and logs.
+Build/test evidence: `/opt/team-activity-prod/build/owner-diagnostics-multigeo-20261216/`.
 
-Local release helper in the Explorer checkout:
-`.work/multigeo-guard-20261216/run_deploy.py` (only after explicit approval).
-It switches only the two web images, with configuration equality/health checks,
-private checkpoints and image-only rollback. The earlier15December helper is
-retired to prevent deploying a candidate without this GEO guard. No deployment
-should be reported until APPLIED and live verification receipts exist.
+Active images: Kalisto7980f0ddc6c0 / Mephistoc99d3b2a3402. Both healthy,restarts0;
+other18containers and runtime env unchanged.11source/staticfiles per profile match
+candidate hashes. Owner reads200, other-user403, anonymous401, normal cross-profile
+card isolation404, Mephisto rate/GEO validation422. Both HTTPS pages/all4assets200.
+No production test ticket, model replay or schema migration.
+
+[Full verified rollout and targeted rollback](OWNER_DIAGNOSTICS_PRODUCTION_20261216.md).

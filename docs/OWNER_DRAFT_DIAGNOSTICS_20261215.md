@@ -1,3 +1,7 @@
+> Deployed and verified16December13:08Moscow, code50b68f7.
+> [Current production receipt/rollback](OWNER_DIAGNOSTICS_PRODUCTION_20261216.md).
+> Earlier prepared/approval notes below are historical.
+
 > 16December: this pending release now also includes the GEO confirmation guard.
 > Use the updated [MULTIGEO_GUARD_20261216](MULTIGEO_GUARD_20261216.md) candidates/helper;
 > the15December candidate is superseded. Production is still not deployed.
