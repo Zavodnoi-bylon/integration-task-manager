@@ -1,3 +1,9 @@
+## Owner acceptance —16December2026
+
+The owner tested the published owner-diagnostics/settings and offer-guard release
+and confirmed that everything works. Accepted production code50b68f7;
+[verified rollout and owner acceptance](OWNER_DIAGNOSTICS_PRODUCTION_20261216.md).
+
 ## Owner diagnostics and rate/GEO guards — deployed16December13:08Moscow
 
 Code50b68f7, explicit owner approval. Kalisto7980f0ddc6c0 and Mephistoc99d3b2a3402

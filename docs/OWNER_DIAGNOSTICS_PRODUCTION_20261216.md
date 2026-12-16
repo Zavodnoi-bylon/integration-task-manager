@@ -1,5 +1,8 @@
 # Production rollout — 16 December2026,13:08Moscow
 
+Owner acceptance,16December2026: the owner tested the published changes and
+confirmed: «Тест провел. Всё работает». The release is accepted as working.
+
 Owner explicitly approved production deployment in this chat. Applied13:07:29MSK;
 verified13:08:40MSK. Code50b68f7; deployment/verification receipts are private at
 `/opt/team-activity-prod/changes/owner-diagnostics-multigeo-20261216/`.
