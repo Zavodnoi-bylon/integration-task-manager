@@ -1,3 +1,12 @@
+## Multigeo guard — prepared, not deployed,16 December2026
+
+The pending owner-diagnostics/rate-warning release now also confirms MULTIGEO
+when the offer contains explicit GEO.227Python/109Node pass; both source and
+restored draft flows are covered. Updated private candidates are in
+`build/owner-diagnostics-multigeo-20261216`; earlier15December candidates are
+superseded. Production still awaits explicit deployment approval.
+[Behavior, code map, tests and release](MULTIGEO_GUARD_20261216.md).
+
 ## Owner drafts/settings and rate warning — ready, not deployed
 
 15 December2026: code `cdcc8f0`, checkpoint `cb35e7b`.221Python/106Node,

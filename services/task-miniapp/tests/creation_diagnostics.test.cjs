@@ -65,3 +65,40 @@ test('a closed inspector ignores a late response',async()=>{
  inspector.open();inspector.back();resolve({items:[],total:0,page:1,page_size:30,has_next:false});await tick();
  assert.equal(node('#inspection-content').innerHTML,'');
 });
+
+test('GEO warning preserves new and restored forms on every choice',async()=>{
+ for(const context of ['create','draft'])for(const choice of ['include','omit','cancel']){
+  const node=nodes(),calls=[];
+  const window={CreationDiagnostics:{confirmGeo:async values=>{assert.deepEqual([...values],['IN','BR']);return choice}}};
+  const document={addEventListener(){},querySelector:node,querySelectorAll(){return []}};
+  vm.runInNewContext(js('app.js').replace(/\}\)\(\);\s*$/,'window.test={submitWithRateGuard,setApi:fn=>api=fn};})();'),{window,document,sessionStorage:{getItem(){return ''}},URLSearchParams});
+  window.test.setApi(async(url,options)=>{calls.push(JSON.parse(JSON.stringify(options.body)));if(calls.length===1)throw Object.assign(new Error('confirm'),{code:'multigeo_confirmation_required',geoCandidates:['IN','BR']});return {ticket_id:42};});
+  const payload={body:'Exact offer',mephisto_naming:{no_rate:true,multigeo:true},form_state:{multigeo:true,body:'Exact offer'}};
+  const result=await window.test.submitWithRateGuard('/api/drafts/7/submit',payload,context);
+  assert.equal(calls.length,choice==='cancel'?1:2);assert.equal(payload.body,'Exact offer');assert.equal(payload.mephisto_naming.no_rate,true);
+  if(choice==='include'){assert.equal(payload.mephisto_naming.multigeo,false);assert.equal(payload.form_state.multigeo,false);assert.equal(node(context==='draft'?'#draft-mephisto-multigeo':'#mephisto-multigeo').checked,false);}
+  else if(choice==='omit'){assert.equal(payload.multigeo_confirmed,true);assert.equal(payload.form_state.multigeo_confirmed,true);}
+  else{assert.equal(result,null);assert.equal(payload.mephisto_naming.multigeo,true);}
+ }
+});
+test('rate and GEO conflicts are handled separately in one bounded submission flow',async()=>{
+ for(const choice of ['include','omit']){
+  const node=nodes(),calls=[],warnings=[];
+  const window={CreationDiagnostics:{confirmRate:async()=>{warnings.push('rate');return choice},confirmGeo:async()=>{warnings.push('geo');return choice}}};
+  const document={addEventListener(){},querySelector:node,querySelectorAll(){return []}};
+  vm.runInNewContext(js('app.js').replace(/\}\)\(\);\s*$/,'window.test={submitWithRateGuard,setApi:fn=>api=fn};})();'),{window,document,sessionStorage:{getItem(){return ''}},URLSearchParams});
+  window.test.setApi(async(url,options)=>{calls.push(JSON.parse(JSON.stringify(options.body)));if(calls.length<3)throw Object.assign(new Error('confirm'),{code:calls.length===1?'rate_confirmation_required':'multigeo_confirmation_required'});return {ticket_id:42};});
+  const payload={body:'Exact offer',mephisto_naming:{no_rate:true,multigeo:true},form_state:{no_rate:true,multigeo:true}};
+  assert.equal((await window.test.submitWithRateGuard('/api/drafts/7/submit',payload,'create')).ticket_id,42);
+  assert.deepEqual(warnings,['rate','geo']);assert.equal(calls.length,3);
+  assert.equal(payload.mephisto_naming.no_rate,choice==='omit');assert.equal(payload.mephisto_naming.multigeo,choice==='omit');
+ }
+});
+test('a repeated confirmation error stops instead of creating an endless retry loop',async()=>{
+ const node=nodes(),window={CreationDiagnostics:{confirmGeo:async()=> 'omit'}};let calls=0;
+ const document={addEventListener(){},querySelector:node,querySelectorAll(){return []}};
+ vm.runInNewContext(js('app.js').replace(/\}\)\(\);\s*$/,'window.test={submitWithRateGuard,setApi:fn=>api=fn};})();'),{window,document,sessionStorage:{getItem(){return ''}},URLSearchParams});
+ window.test.setApi(async()=>{calls++;throw Object.assign(new Error('still rejected'),{code:'multigeo_confirmation_required'});});
+ await assert.rejects(window.test.submitWithRateGuard('/api/drafts/7/submit',{mephisto_naming:{multigeo:true}},'draft'),/still rejected/);
+ assert.equal(calls,2);
+});

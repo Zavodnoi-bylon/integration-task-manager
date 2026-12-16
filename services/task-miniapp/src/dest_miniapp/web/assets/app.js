@@ -444,6 +444,7 @@
   }
 
   function goBack() {
+    if ($("#geo-confirm-dialog")?.open) { $("#geo-confirm-dialog").close("cancel"); return; }
     if ($("#rate-confirm-dialog")?.open) { $("#rate-confirm-dialog").close("cancel"); return; }
     if ($("#draft-inspection-dialog")?.open) { draftInspector?.back(); return; }
     if ($("#draft-dialog")?.open) { closeDraft(); return; }
@@ -1243,20 +1244,29 @@
   }
 
   async function submitWithRateGuard(path, payload, context) {
-    try { return await api(path, {method: "POST", body: payload}); }
-    catch (error) {
-      if (error.code !== "rate_confirmation_required" || !window.CreationDiagnostics) throw error;
-      const choice = await window.CreationDiagnostics.confirmRate(error.rateCandidates || []);
-      if (!["include", "omit"].includes(choice)) return null;
-      if (choice === "include") {
-        payload.mephisto_naming.no_rate = false;
-        if (payload.form_state) payload.form_state.no_rate = false;
-        $(context === "draft" ? "#draft-mephisto-no-rate" : "#mephisto-no-rate").checked = false;
-      } else {
-        payload.rate_omission_confirmed = true;
-        if (payload.form_state) payload.form_state.rate_omission_confirmed = true;
+    const handled = new Set();
+    while (true) {
+      try { return await api(path, {method: "POST", body: payload}); }
+      catch (error) {
+        const rate = error.code === "rate_confirmation_required";
+        const geo = error.code === "multigeo_confirmation_required";
+        if ((!rate && !geo) || !window.CreationDiagnostics || handled.has(error.code)) throw error;
+        handled.add(error.code);
+        const choice = rate
+          ? await window.CreationDiagnostics.confirmRate(error.rateCandidates || [])
+          : await window.CreationDiagnostics.confirmGeo(error.geoCandidates || []);
+        if (!["include", "omit"].includes(choice)) return null;
+        const option = rate ? "no_rate" : "multigeo";
+        const confirmation = rate ? "rate_omission_confirmed" : "multigeo_confirmed";
+        payload[confirmation] = choice === "omit";
+        if (payload.form_state) payload.form_state[confirmation] = choice === "omit";
+        if (choice === "include") {
+          payload.mephisto_naming[option] = false;
+          if (payload.form_state) payload.form_state[option] = false;
+          const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
+          $(`#${prefix}-${rate ? "no-rate" : "multigeo"}`).checked = false;
+        }
       }
-      return api(path, {method: "POST", body: payload});
     }
   }
 
@@ -2259,6 +2269,7 @@
       }
       const error = friendlyError(response.status, detail);
       error.rateCandidates = data.rate_candidates;
+      error.geoCandidates = data.geo_candidates;
       error.code = data.code; error.draftVersion = data.draft_version; error.draftId = data.draft_id;
       throw error;
     }

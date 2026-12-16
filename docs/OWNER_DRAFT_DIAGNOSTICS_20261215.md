@@ -1,3 +1,7 @@
+> 16December: this pending release now also includes the GEO confirmation guard.
+> Use the updated [MULTIGEO_GUARD_20261216](MULTIGEO_GUARD_20261216.md) candidates/helper;
+> the15December candidate is superseded. Production is still not deployed.
+
 # Owner draft diagnostics and rate omission warning
 
 Owner request, 15 December 2026. Checkpoint `cb35e7b`; no Git push requested.

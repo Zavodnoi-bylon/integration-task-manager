@@ -12,7 +12,7 @@
     additional: "Дополнительно", source_choice: "Режим источника", source_custom: "Свой источник",
     source_override: "Источник выбран вручную", approach_choice: "Режим подхода",
     approach_custom: "Свой подход", approach_override: "Подход выбран вручную",
-    no_rate: "Без ставки", multigeo: "Мультигео", rate_omission_confirmed: "Создание без ставки подтверждено",
+    no_rate: "Без ставки", multigeo: "Мультигео", rate_omission_confirmed: "Создание без ставки подтверждено", multigeo_confirmed: "Мультигео подтверждено",
   };
   function settingsMarkup(profile, values, escape) {
     const form = values.form || {};
@@ -22,7 +22,7 @@
       for (const key of ["offer", "offer_name", "platform", "geo", "approach", "rate", "currency", "naming", "naming_manual", "landings", "landing_url", "clickid", "clickid_subid", "additional"]) delete selected[key];
       Object.assign(selected, values.mephisto_naming || {});
     } else {
-      for (const key of ["no_rate", "multigeo", "source_choice", "source_custom", "source_override", "approach_choice", "approach_custom", "approach_override"]) delete selected[key];
+      for (const key of ["no_rate", "multigeo", "rate_omission_confirmed", "multigeo_confirmed", "source_choice", "source_custom", "source_override", "approach_choice", "approach_custom", "approach_override"]) delete selected[key];
     }
     for (const key of ["advertiser_name", "new_advertiser", "cap", "cap_mode", "important_comment"]) {
       if (Object.hasOwn(values, key) && values[key] != null) selected[key] = values[key];
@@ -92,5 +92,11 @@
     dialog.returnValue = "cancel"; dialog.showModal();
     return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), {once: true}));
   }
-  window.CreationDiagnostics = {create, settingsMarkup, confirmRate};
+  async function confirmGeo(candidates) {
+    const dialog = $("#geo-confirm-dialog");
+    $("#geo-confirm-values").textContent = candidates.join(", ");
+    dialog.returnValue = "cancel"; dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue), {once: true}));
+  }
+  window.CreationDiagnostics = {create, settingsMarkup, confirmRate, confirmGeo};
 })();

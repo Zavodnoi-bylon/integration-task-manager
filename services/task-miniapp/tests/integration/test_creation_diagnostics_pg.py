@@ -32,7 +32,7 @@ class CreationDiagnosticsPostgresTests(unittest.IsolatedAsyncioTestCase):
         for profile, gateway in gateways.items():
             draft = await gateway.save_form_draft(profile_key=profile, actor=author,
                 payload=FormDraftSaveInput(form_id=uuid4(), expected_version=0,
-                    form_state={'cap': '20', 'no_rate': profile == 'mephisto', 'source_choice': 'ASO', 'body': 'Synthetic'}))
+                    form_state={'cap': '20', 'no_rate': profile == 'mephisto', 'source_choice': 'ASO', 'body': 'Synthetic', 'multigeo_confirmed': profile == 'mephisto'}))
             created.append(draft.draft_id)
         for profile, gateway in gateways.items():
             page = await gateway.inspect_drafts(profile_key=profile, actor=owner, page_size=1)
@@ -82,6 +82,7 @@ class CreationDiagnosticsPostgresTests(unittest.IsolatedAsyncioTestCase):
         else:
             self.assertEqual(settings.values['details']['rate'], '18')
         self.assertEqual(settings.values['form']['cap'], '20')
+        self.assertEqual(settings.values['form']['multigeo_confirmed'], native == 'mephisto')
         page = await gateways['kalisto'].inspect_drafts(profile_key='kalisto', actor=owner,
                                                       status='submitted', search='#'+str(result.ticket_number))
         self.assertEqual((page.total, page.items[0].draft_id), (1, draft_id))

@@ -85,7 +85,7 @@ from .gateway import (
 from .landings import LandingInputError, parse_landings
 from .models import Actor
 from .permissions import can_delete_tickets, can_inspect_drafts
-from .creation_diagnostics import CreationSettings, InspectedDraftSummary, InspectedDraftDetail, explicit_rate_candidates
+from .creation_diagnostics import CreationSettings, InspectedDraftSummary, InspectedDraftDetail, explicit_rate_candidates, explicit_geo_candidates
 from .sessions import SessionRecord, SessionStore, csrf_matches
 from .settings import Settings
 from .use_cases import (
@@ -201,6 +201,11 @@ def create_app(
     async def rate_confirmation_handler(_request: Request, exc: RateConfirmationRequired):
         return _error_response(422, 'В оффере указана ставка, но выбрано «Без ставки». Подтвердите выбор.',
                                code="rate_confirmation_required", rate_candidates=exc.candidates)
+
+    @app.exception_handler(GeoConfirmationRequired)
+    async def geo_confirmation_handler(_request: Request, exc: GeoConfirmationRequired):
+        return _error_response(422, 'В оффере указано GEO, но выбрано «Мультигео». Подтвердите выбор.',
+                               code="multigeo_confirmation_required", geo_candidates=exc.candidates)
 
     @app.exception_handler(ResourceNotFound)
     async def not_found_handler(_request: Request, _exc: ResourceNotFound):
@@ -1185,6 +1190,11 @@ class RateConfirmationRequired(Exception):
         self.candidates = candidates
 
 
+class GeoConfirmationRequired(Exception):
+    def __init__(self, candidates: list[str]):
+        self.candidates = candidates
+
+
 def _validate_destination_submission(profile_key: str, payload: object) -> None:
     if not isinstance(payload, (DestinationTicketCreate, DestinationDraftSubmitInput)):
         return
@@ -1195,6 +1205,10 @@ def _validate_destination_submission(profile_key: str, payload: object) -> None:
         candidates = explicit_rate_candidates(payload.body)
         if candidates and not payload.rate_omission_confirmed:
             raise RateConfirmationRequired(candidates)
+    if profile_key == "mephisto" and payload.mephisto_naming is not None and payload.mephisto_naming.multigeo:
+        candidates = explicit_geo_candidates(payload.body)
+        if candidates and not payload.multigeo_confirmed:
+            raise GeoConfirmationRequired(candidates)
     if profile_key == "kalisto":
         if payload.details is None:
             raise HTTPException(
