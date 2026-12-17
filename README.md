@@ -366,3 +366,5 @@ Postback-шаблоны:
 Owner-only draft diagnostics and creation settings: [OWNER_DRAFT_DIAGNOSTICS_20261215](docs/OWNER_DRAFT_DIAGNOSTICS_20261215.md).
 
 - [Mephisto: draft version reconciliation, verified 17 December](docs/MEPHISTO_DRAFT_RECONCILIATION_20261217.md) — source map, tests, runtime evidence and rollback.
+
+- [Mephisto: author-scoped ticket readers](docs/MEPHISTO_AUTHOR_READERS_20261217.md) — read grants, tests and rollout.

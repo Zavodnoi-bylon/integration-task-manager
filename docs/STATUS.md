@@ -1,3 +1,11 @@
+## Mephisto author-scoped readers — tested candidate,17December2026
+
+Prepared the owner-approved team's read access to the Mephisto account's general
+and Destination tickets. Authorship/mutation rights stay unchanged.126Node,
+new6PG and old buyer/search/full-unit regressions pass; schema-only restore and
+dependency audit pass. Production rollout is pending.
+[Source map, tests and rollout](MEPHISTO_AUTHOR_READERS_20261217.md).
+
 ## Mephisto draft reconciliation — deployed17December11:39Moscow
 
 Codeafb0f66, image437d9b5ea0ee healthy/restarts0. False autosave/local-restore

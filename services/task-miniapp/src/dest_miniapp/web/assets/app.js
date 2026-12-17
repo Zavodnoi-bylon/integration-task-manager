@@ -762,7 +762,7 @@
       ${state.me?.capabilities.inspect_drafts ? '<section class="composer" id="ticket-creation-settings"></section>' : ""}
       <section class="timeline"><h3>Переписка</h3>${publicMessages}</section>
       ${internal}
-      ${ticket.status !== "completed" ? `<form class="composer" id="message-form">
+      ${ticket.status !== "completed" && ticket.can_post_message !== false ? `<form class="composer" id="message-form">
         <textarea id="message-body" rows="2" maxlength="16384" placeholder="Написать сообщение…" required></textarea>
         <div class="composer-row">
           <button class="primary-button" type="submit">Отправить</button>

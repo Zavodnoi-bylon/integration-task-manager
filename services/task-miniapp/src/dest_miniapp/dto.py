@@ -82,6 +82,7 @@ class ClientTicketDetail(TicketSummary):
     is_author: bool
     author_display_name: str = Field(min_length=1, max_length=128)
     can_manage_workflow: bool = False
+    can_post_message: bool = True
     conversation: list[PublicConversationMessage]
 
 

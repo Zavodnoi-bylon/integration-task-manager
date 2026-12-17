@@ -291,6 +291,9 @@ class PostgresMiniAppGateway:
                 """
             )
             params.append(actor.telegram_user_id)
+            if profile_key == "mephisto":
+                where[-1] = f"({where[-1]} OR {_AUTHOR_READ_ACCESS_SQL})"
+                params.append(actor.telegram_user_id)
         elif not actor.is_staff:
             raise ResourceNotFound
         if query.status:
@@ -465,6 +468,10 @@ class PostgresMiniAppGateway:
                 )
             """
             params.extend((actor.telegram_user_id, actor.telegram_user_id))
+            if profile_key == "mephisto":
+                # Extend reads only; the mutation gateway keeps its original ACL.
+                visibility = f" AND ({visibility.strip().removeprefix('AND ')} OR {_AUTHOR_READ_ACCESS_SQL})"
+                params.append(actor.telegram_user_id)
         elif not actor.is_staff:
             visibility = " AND requester.telegram_user_id=%s"
             params.append(actor.telegram_user_id)
@@ -481,6 +488,16 @@ class PostgresMiniAppGateway:
             ).fetchone()
             if row is None:
                 raise ResourceNotFound
+            read_only = False
+            if profile_key == "mephisto" and actor.is_supervisor and row["requester_telegram_id"] != actor.telegram_user_id:
+                team_managed = False
+                if row["ticket_type_code"] == "general":
+                    managed = await (await connection.execute(
+                        _BUYER_TEAM_MANAGEMENT_SQL,
+                        (profile_key, ticket_id, actor.telegram_user_id),
+                    )).fetchone()
+                    team_managed = bool(managed and managed["allowed"])
+                read_only = not team_managed
             message_visibility = "" if actor.is_staff else " AND m.visibility='public'"
             messages = await (
                 await connection.execute(
@@ -509,8 +526,9 @@ class PostgresMiniAppGateway:
             "is_author": row["requester_telegram_id"] == actor.telegram_user_id,
             "author_display_name": row["requester_display_name"],
             "can_manage_workflow": row["requester_telegram_id"] == actor.telegram_user_id or (
-                profile_key == "mephisto" and actor.is_supervisor and row["ticket_type_code"] == "general"
+                profile_key == "mephisto" and actor.is_supervisor and row["ticket_type_code"] == "general" and not read_only
             ),
+            "can_post_message": not read_only,
             "conversation": public,
             "url_parameter_instructions": row.get("url_parameter_instructions") or [],
         }
@@ -1036,6 +1054,44 @@ class PostgresMiniAppGateway:
         if row is None:
             raise ResourceNotFound
 
+
+
+# Explicit author-scoped read grants are separate from buyer-team workflow rights.
+# Both memberships are checked on every request. The browser cannot supply an
+# author/tenant override, and the runtime role has SELECT-only access to grants.
+_AUTHOR_READ_ACCESS_SQL = """
+EXISTS (
+    SELECT 1 FROM ticketing.ticket_author_readers ar
+    JOIN ticketing.memberships reader_membership
+      ON reader_membership.profile_key=ar.profile_key
+     AND reader_membership.user_id=ar.reader_user_id
+    JOIN ticketing.telegram_users reader_user ON reader_user.user_id=ar.reader_user_id
+    JOIN ticketing.memberships author_membership
+      ON author_membership.profile_key=ar.profile_key
+     AND author_membership.user_id=ar.author_user_id
+    WHERE ar.profile_key=t.profile_key AND ar.profile_key='mephisto'
+      AND ar.author_user_id=t.requester_user_id AND ar.active
+      AND reader_membership.active AND reader_membership.role='supervisor'
+      AND author_membership.active AND reader_user.telegram_user_id=%s
+)
+"""
+
+_BUYER_TEAM_MANAGEMENT_SQL = """
+SELECT EXISTS (
+    SELECT 1 FROM ticketing.tickets t
+    JOIN ticketing.supervisor_subordinates ss
+      ON ss.profile_key=t.profile_key AND ss.subordinate_user_id=t.requester_user_id
+    JOIN ticketing.memberships lead
+      ON lead.profile_key=ss.profile_key AND lead.user_id=ss.supervisor_user_id
+    JOIN ticketing.telegram_users lead_user ON lead_user.user_id=ss.supervisor_user_id
+    JOIN ticketing.memberships buyer
+      ON buyer.profile_key=ss.profile_key AND buyer.user_id=ss.subordinate_user_id
+    WHERE t.profile_key=%s AND t.ticket_id=%s AND t.ticket_type_code='general'
+      AND ss.active AND lead.active AND lead.role='supervisor'
+      AND buyer.active AND buyer.access_kind='buyer'
+      AND lead_user.telegram_user_id=%s
+) AS allowed
+"""
 
 _SUMMARY_SQL = """
 SELECT t.ticket_id,t.ticket_number,t.status_code,t.ticket_type_code,t.title,t.description,
