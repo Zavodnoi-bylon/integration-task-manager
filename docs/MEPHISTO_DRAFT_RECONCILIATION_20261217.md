@@ -1,5 +1,25 @@
 # Mephisto draft version reconciliation — 17 December 2026
 
+## Production verified — 17 December 2026, 11:39 Moscow
+
+Applied at 08:39:08 UTC and verified at 08:39:55 UTC. Code `afb0f66`;
+Mephisto image `437d9b5ea0ee`, healthy, zero restarts. All five installed source
+hashes match the tested candidate. All other 19 containers, including Kalisto,
+retain their previous IDs/images/start times/states/restart counts. Environment
+unchanged. Test stack remains stopped.
+
+Public Mephisto page and all four versioned assets return 200 and match their
+content hashes; anonymous form recovery returns 401. The actual running package
+passed forced-read-only author recovery 200 / foreign-owner recovery 404 /
+separate global owner diagnostics 200. Live draft was version 20, read without
+modification (the earlier candidate check observed version 19). No manual draft
+reset, test ticket, migration, Telegram request or model replay was performed.
+
+`APPLIED.json` and `VERIFIED.json` are saved in the private change directory
+listed below. Reopen the Mini App to load the updated assets; restoring a local
+copy now verifies its baseline instead of always announcing another-device edit.
+The separate link-validation rejection is still enforced.
+
 ## Observed incident
 
 A failed destination submission preserved the author's form and advanced the

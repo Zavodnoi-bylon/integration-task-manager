@@ -1,9 +1,10 @@
-## Mephisto draft reconciliation — tested candidate,17December2026
+## Mephisto draft reconciliation — deployed17December11:39Moscow
 
-False autosave conflicts after failed submissions/local restore are corrected.
-227Python/123Node pass; actual-image isolated PG and real read-only recovery
-checks pass. Only Mephisto web is targeted; no model replay/schema change.
-[Evidence, source map and release status](MEPHISTO_DRAFT_RECONCILIATION_20261217.md).
+Codeafb0f66, image437d9b5ea0ee healthy/restarts0. False autosave/local-restore
+conflicts corrected without disabling genuine concurrent-edit protection.
+227Python/123Node, isolatedPG and live forced-read-only API/public4assets pass.
+Other19containers/env unchanged; no migration/model replay/test tickets.
+[Evidence, source map and rollback](MEPHISTO_DRAFT_RECONCILIATION_20261217.md).
 
 ## Owner acceptance —16December2026
 

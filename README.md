@@ -364,3 +364,5 @@ Postback-шаблоны:
 Тексты лежат в `content/postbacks/*.txt` и читаются при каждом запросе.
 
 Owner-only draft diagnostics and creation settings: [OWNER_DRAFT_DIAGNOSTICS_20261215](docs/OWNER_DRAFT_DIAGNOSTICS_20261215.md).
+
+- [Mephisto: draft version reconciliation, verified 17 December](docs/MEPHISTO_DRAFT_RECONCILIATION_20261217.md) — source map, tests, runtime evidence and rollback.
