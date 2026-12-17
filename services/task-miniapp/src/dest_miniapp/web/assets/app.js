@@ -133,7 +133,12 @@
           try {
             await formSaves.draft?.flush();
             const latest = await api(`/api/drafts/${currentDraftId}`, { timeoutMs: 10000 });
-            if (state.currentDraft?.draft_id === currentDraftId && !draftMutationPending && latest.version > state.currentDraft.version) showDraftConflict();
+            if (state.currentDraft?.draft_id === currentDraftId && !draftMutationPending && latest.version > state.currentDraft.version) {
+              if (formSaves.draft && window.DestinationDrafts.reconcileFormEntry(formSaves.draft.entry, latest)) {
+                state.currentDraft.version = formSaves.draft.entry.version;
+                await formSaves.draft.persist().catch(() => {});
+              } else showDraftConflict();
+            }
           } catch (error) {
             if (error.code === "draft_conflict" && state.currentDraft?.draft_id === currentDraftId) showDraftConflict();
             else if (error.status === 404 && state.currentDraft?.draft_id === currentDraftId) showDraftConflict(true);
@@ -1246,6 +1251,7 @@
   async function submitWithRateGuard(path, payload, context) {
     const handled = new Set();
     while (true) {
+      if (payload.form_state && formSaves[context]) await formSaves[context].rememberSubmission(payload.form_state);
       try { return await api(path, {method: "POST", body: payload}); }
       catch (error) {
         const rate = error.code === "rate_confirmation_required";
@@ -1352,6 +1358,7 @@
       version: context === "draft" ? state.currentDraft.version : 0, latest: null, saved: null, inflight: null };
     return new window.DestinationDrafts.FormAutosave({ entry,
       store: window.DestinationDrafts.store, remove: window.DestinationDrafts.remove,
+      read: record => api(record.form_id ? `/api/drafts/form/${record.form_id}` : `/api/drafts/${record.draft_id}`, {timeoutMs: 10000}),
       write: async (record, pending) => {
         const path = record.form_id ? "/api/drafts/form" : `/api/drafts/${record.draft_id}/form`;
         const draft = await window.DestinationDrafts.saveWithRecovery(
@@ -1363,8 +1370,9 @@
         return draft;
       },
       changed: (status, error) => {
+        if (status === "saved" && context === "draft" && state.currentDraft?.draft_id === entry.draft_id) state.currentDraft.version = entry.version;
         const node = $(context === "create" ? "#create-draft-status" : "#draft-autosave-status");
-        if (node) node.textContent = ({saving: "Сохраняем черновик…", saved: "Черновик сохранён", error: "Не удалось подтвердить сохранение. Данные остаются в форме.", "local-error": "Локальная копия недоступна. Сохраняем на сервере.", conflict: "Черновик изменён на другом устройстве. Данные остались в форме."})[status] || "";
+        if (node) node.textContent = ({saving: "Сохраняем черновик…", saved: "Черновик сохранён", error: "Не удалось подтвердить сохранение. Данные остаются в форме.", "local-error": "Локальная копия недоступна. Сохраняем на сервере.", conflict: "Сохранённая версия черновика отличается от серверной. Данные остались в форме."})[status] || "";
         if (status === "conflict" && context === "draft") showDraftConflict(error?.status === 404);
       },
     });
@@ -1488,9 +1496,11 @@
     if (needsCreateSave()) return leaveCreation(() => openDraft(draftId, localEntry));
     if ($("#draft-dialog").open && !(await closeDraft())) return;
     const request = ++draftRequest;
+    let serverConfirmed = true;
     try {
       const draft = await api(`/api/drafts/${draftId}`).catch(error => {
         if (!localEntry) throw error;
+        serverConfirmed = false;
         return { draft_id: Number(draftId), version: localEntry.version, ticket_type: "destination", edited_body: "", form_id: localEntry.form_id };
       });
       if (request !== draftRequest) return;
@@ -1550,9 +1560,12 @@
       if (draft.form_id) $("input[name='draft-ticket-type'][value='general']").disabled = true;
       else $("input[name='draft-ticket-type'][value='general']").disabled = false;
       if (localEntry) {
+        const reconciled = serverConfirmed && window.DestinationDrafts.reconcileFormEntry(localEntry, draft);
         state.currentDraft.version = localEntry.version;
         formSaves.draft = makeFormSave("draft", localEntry);
-        showDraftConflict();
+        if (reconciled) {
+          formSaves.draft.persist().catch(() => {});
+        } else showDraftConflict();
       } else if (savedForm) {
         formSaves.draft = makeFormSave("draft");
         formSaves.draft.entry.latest = savedForm;
@@ -1786,8 +1799,8 @@
     }
     $("#draft-conflict").classList.remove("hidden");
     $("#draft-conflict-message").textContent = unavailable
-      ? "Черновик уже отправлен или удалён на другом устройстве. Ваш текст остался в форме."
-      : "Черновик изменён на другом устройстве. Ваш текст остался в форме. Скопируйте нужные изменения перед загрузкой актуальной версии.";
+      ? "Черновик уже отправлен или недоступен. Ваш текст остался в форме."
+      : "Сохранённая версия черновика отличается от серверной. Ваш текст остался в форме. Скопируйте нужные изменения перед загрузкой актуальной версии.";
     $("#draft-reload").classList.toggle("hidden", unavailable);
     setDraftButtons(true);
   }

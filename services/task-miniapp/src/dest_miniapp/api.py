@@ -217,7 +217,7 @@ def create_app(
 
     @app.exception_handler(DraftConflict)
     async def draft_conflict_handler(_request: Request, _exc: DraftConflict):
-        return _error_response(409, "Черновик изменён на другом устройстве. Ваш текст остался в форме. Загрузите актуальную версию перед сохранением или отправкой.", code="draft_conflict", **({"draft_id": _exc.draft_id} if getattr(_exc, "draft_id", None) is not None else {}))
+        return _error_response(409, "Сохранённая версия черновика отличается от серверной. Ваш текст остался в форме. Загрузите актуальную версию перед сохранением или отправкой.", code="draft_conflict", **({"draft_id": _exc.draft_id} if getattr(_exc, "draft_id", None) is not None else {}))
 
     @app.exception_handler(TicketDeletionBusy)
     async def deletion_busy_handler(_request: Request, _exc: TicketDeletionBusy):

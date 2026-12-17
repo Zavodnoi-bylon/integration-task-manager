@@ -8,6 +8,37 @@
     return actual !== null && typeof actual === "object" && !Array.isArray(actual)
       && Object.keys(expected).every(key => sameForm(expected[key], actual[key]));
   }
+  function sameDraftForm(expected, actual) {
+    if (!expected || !actual || typeof expected !== "object" || typeof actual !== "object") return expected === actual;
+    const defaults = {cap_mode: "lifetime", source_choice: "FB", approach_choice: "Slots"};
+    const empty = (key, value) => Object.hasOwn(defaults, key) ? defaults[key]
+      : typeof value === "string" ? "" : typeof value === "boolean" ? false
+      : Array.isArray(value) ? [] : value === null ? null : undefined;
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+      const left = Object.hasOwn(expected, key) ? expected[key] : empty(key, actual[key]);
+      const right = Object.hasOwn(actual, key) ? actual[key] : empty(key, expected[key]);
+      if (!sameForm(left, right) || !sameForm(right, left)) return false;
+    }
+    return true;
+  }
+  function reconcileFormEntry(entry, current) {
+    if (!current || current.status !== "draft" || !current.form_state ||
+        !Number.isInteger(current.draft_id) || current.draft_id <= 0 ||
+        !Number.isInteger(current.version) || current.version < 1 || current.version < entry.version ||
+        (entry.draft_id && entry.draft_id !== current.draft_id) ||
+        (entry.form_id && current.form_id && entry.form_id !== current.form_id)) return false;
+    if (current.version > entry.version && ![entry.saved, entry.inflight?.form_state, entry.submission]
+      .some(form => form && sameDraftForm(form, current.form_state))) return false;
+    entry.draft_id = current.draft_id;
+    entry.version = current.version;
+    entry.saved = structuredClone(current.form_state);
+    if (entry.inflight) {
+      if (sameDraftForm(entry.inflight.form_state, current.form_state)) entry.inflight = null;
+      else entry.inflight.expected_version = current.version;
+    }
+    entry.blocked = false;
+    return true;
+  }
   function uncertain(error) {
     return !Number.isInteger(error.status) || error.status === 408 || error.status === 404 || error.status >= 500;
   }
@@ -30,9 +61,10 @@
   const submitWithRecovery = (write, read, form) => confirmedAfterFailure(write, read, form, true);
 
   class FormAutosave {
-    constructor({ entry, write, store, remove, changed = () => {} }) {
+    constructor({ entry, write, read = null, store, remove, changed = () => {} }) {
       this.entry = entry;
       this.write = write; this.store = store; this.remove = remove; this.changed = changed;
+      this.read = read;
       this.pending = null; this.timer = null; this.storage = Promise.resolve();
       this.stopped = false;
     }
@@ -48,6 +80,19 @@
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.flush().catch(() => {}), 600);
     }
+    async rememberSubmission(values) {
+      this.entry.submission = structuredClone(values);
+      await this.persist().catch(() => this.changed("local-error"));
+    }
+    async reconcile() {
+      if (!this.read) return false;
+      let current;
+      try { current = await this.read(this.entry); } catch (_) { return false; }
+      if (!reconcileFormEntry(this.entry, current)) return false;
+      await this.persist().catch(() => this.changed("local-error"));
+      this.changed("saved");
+      return true;
+    }
     async flush() {
       clearTimeout(this.timer);
       if (this.pending) { await this.pending; return this.flush(); }
@@ -56,8 +101,12 @@
       try { await this.pending; } finally { this.pending = null; }
     }
     async run() {
-      if (this.entry.blocked) throw Object.assign(new Error("Черновик изменён на другом устройстве. Откройте локальную копию или загрузите актуальную версию."), {code: "draft_conflict"});
-      while (this.entry.inflight || JSON.stringify(this.entry.latest) !== JSON.stringify(this.entry.saved)) {
+      let reconciled = false;
+      if (this.entry.blocked) {
+        if (!await this.reconcile()) throw Object.assign(new Error("Сохранённая версия черновика отличается от серверной. Откройте локальную копию или загрузите актуальную версию."), {code: "draft_conflict"});
+        reconciled = true;
+      }
+      while (this.entry.inflight || !sameDraftForm(this.entry.latest, this.entry.saved)) {
         if (this.stopped) return;
         this.changed("saving");
         this.entry.inflight ||= { expected_version: this.entry.version, form_state: structuredClone(this.entry.latest) };
@@ -71,6 +120,12 @@
           this.entry.inflight = null;
           await this.persist().catch(() => {});
         } catch (error) {
+          // A failed submit may preserve our own form and advance its version.
+          // Rebase only onto a confirmed matching baseline, once per flush.
+          if (error.code === "draft_conflict" && !reconciled && await this.reconcile()) {
+            reconciled = true;
+            continue;
+          }
           if (error.code === "draft_conflict" || error.status === 404) this.entry.blocked = true;
           if (Number.isInteger(error.draftId)) {
             this.entry.draft_id = error.draftId;
@@ -122,7 +177,7 @@
     });
   }
   window.DestinationDrafts = {
-    FormAutosave, saveWithRecovery, submitWithRecovery,
+    FormAutosave, saveWithRecovery, submitWithRecovery, sameDraftForm, reconcileFormEntry,
     store: value => transaction("readwrite", store => store.put(value)),
     remove: key => transaction("readwrite", store => store.delete(key)),
     list: async scope => (await transaction("readonly", store => store.getAll())).filter(row => row.scope === scope),

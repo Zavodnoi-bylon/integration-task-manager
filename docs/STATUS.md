@@ -1,3 +1,10 @@
+## Mephisto draft reconciliation — tested candidate,17December2026
+
+False autosave conflicts after failed submissions/local restore are corrected.
+227Python/123Node pass; actual-image isolated PG and real read-only recovery
+checks pass. Only Mephisto web is targeted; no model replay/schema change.
+[Evidence, source map and release status](MEPHISTO_DRAFT_RECONCILIATION_20261217.md).
+
 ## Owner acceptance —16December2026
 
 The owner tested the published owner-diagnostics/settings and offer-guard release
