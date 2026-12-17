@@ -1,10 +1,10 @@
-## Mephisto author-scoped readers — tested candidate,17December2026
+## Mephisto author readers — deployed17December17:32Moscow
 
-Prepared the owner-approved team's read access to the Mephisto account's general
-and Destination tickets. Authorship/mutation rights stay unchanged.126Node,
-new6PG and old buyer/search/full-unit regressions pass; schema-only restore and
-dependency audit pass. Production rollout is pending.
-[Source map, tests and rollout](MEPHISTO_AUTHOR_READERS_20261217.md).
+Code6df9001,image2877b646285d healthy/restarts0. Nelli sees all9Mephisto-account
+tickets, including Destination#323, in Вся очередь. One read grant only; original
+authors/memberships/teams/environment and19othercontainers unchanged.227Python,
+126Node,15PG and real read-only API/public4assets verified. No Telegram/model calls.
+[Source map, checks and rollback](MEPHISTO_AUTHOR_READERS_20261217.md).
 
 ## Mephisto draft reconciliation — deployed17December11:39Moscow
 
