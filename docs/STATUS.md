@@ -1,3 +1,17 @@
+**18December15:22Moscow: Kalisto refresh FAILED; occupied-key fix tested, NOT DEPLOYED.**
+TA commit hit advertiser_catalog_pkey after all184parameter reads;23UUIDs remain
+missing. Mephisto is complete142/142. A worker-only candidate preserves old keys
+and allocates a separate key on collision;17PG+39regressions pass on an isolated
+production schema restore. No production switch or new sync in this follow-up.
+[Candidate, tests and rollback](ADVERTISER_KEY_COLLISION_20261218.md).
+
+**18December14:19Moscow: Mephisto advertisers fully refreshed; Kalisto still RUNNING.**
+Mephisto succeeded14:14:35:142listed/detailed/committed and142visible in runtime.
+The alert referred to the old17December failure, notified13:14before this fix;
+watcher resolved it14:17:30. AI Buying G complete16records; TA still processing.
+Both web healthy/public200, old316UUID/key mappings intact, no new sync errors.
+[Verified follow-up](ADVERTISER_UUID_IDENTITY_20261218.md).
+
 **18December13:35Moscow: advertiser UUID identity deployed; full refresh RUNNING.**
 Name uniqueness blocked TA/TheRaw updates. Migration0026 preserves316existing
 UUID/catalog_key bindings and supports equal names under different UUIDs.

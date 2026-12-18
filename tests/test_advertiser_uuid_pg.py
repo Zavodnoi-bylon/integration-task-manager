@@ -1,7 +1,9 @@
+import asyncio
 import os
 import unittest
 from datetime import datetime, timezone
 from uuid import UUID
+from unittest.mock import patch
 
 from app.integrations.aio.advertisers import AioAdvertiser
 from app.services.advertiser_catalog import _entries
@@ -119,6 +121,136 @@ class AdvertiserUuidPostgresTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(psycopg.errors.UniqueViolation):
             async with await self.store._connect() as c:
                 await c.execute("INSERT INTO ticketing.advertiser_catalog(profile_key,catalog_key,aio_uuid,name,source) VALUES ('mephisto','abcdefabcdef',%s,'Different','aio')", (UUID(A),))
+
+
+    async def move_key(self, identifier, key, profile='mephisto'):
+        async with await self.store._connect() as c:
+            await c.execute('UPDATE ticketing.advertiser_catalog SET catalog_key=%s WHERE profile_key=%s AND aio_uuid=%s', (key, profile, identifier))
+
+    async def test_occupied_legacy_key_keeps_old_uuid_and_repeat_is_idempotent(self):
+        await self.sync(row(A, 'Legacy', 'keep=1'))
+        await self.move_key(A, _catalog_key('mephisto', 'aio:'+B))
+        old = (await self.records())[0]
+        await self.sync(row(A, 'Legacy', 'keep=1'), row(B, 'New', 'new=1'))
+        records = {str(r['aio_uuid']):r for r in await self.records()}
+        self.assertEqual(set(records), {A,B})
+        self.assertEqual(records[A], old)
+        key = records[B]['catalog_key']
+        self.assertNotEqual(key, old['catalog_key'])
+        with patch('app.services.aio_advertiser_store._catalog_key', side_effect=AssertionError('Existing UUID must reuse its saved key')):
+            await self.sync(row(B, 'Renamed', 'new=2'))
+        records = {str(r['aio_uuid']):r for r in await self.records()}
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[A], old)
+        self.assertEqual(records[B]['catalog_key'], key)
+        self.assertEqual(records[B]['name'], 'Renamed')
+        self.assertEqual(records[B]['url_parameters'], 'new=2')
+
+    async def test_several_occupied_candidates_use_free_key_without_changing_owners(self):
+        c_id = '10000000-0000-4000-8000-000000000003'
+        await self.sync(row(A, 'A', 'a=1'), row(c_id, 'C', 'c=1'))
+        await self.move_key(A, 'aaaaaaaaaaaa')
+        await self.move_key(c_id, 'bbbbbbbbbbbb')
+        old = await self.records()
+        with patch('app.services.aio_advertiser_store._catalog_key', side_effect=['aaaaaaaaaaaa','bbbbbbbbbbbb','cccccccccccc']):
+            await self.sync(row(B, 'New', 'b=1'))
+        records = await self.records()
+        self.assertEqual([r for r in records if str(r['aio_uuid'])!=B], old)
+        self.assertEqual(next(r for r in records if str(r['aio_uuid'])==B)['catalog_key'], 'cccccccccccc')
+
+    async def test_key_exhaustion_is_bounded_and_rolls_back_entire_snapshot(self):
+        await self.sync(row(A, 'Keep', 'original=1'))
+        before = await self.records()
+        with patch('app.services.aio_advertiser_store._catalog_key', return_value=before[0]['catalog_key']) as candidates:
+            with self.assertRaisesRegex(RuntimeError, 'free advertiser catalog key'):
+                await self.sync(row(A, 'Changed', 'wrong=1'), row(B, 'New'))
+        self.assertEqual(candidates.call_count, 32)
+        self.assertEqual(await self.records(), before)
+
+    async def test_archived_key_is_not_reused_or_reactivated_for_another_uuid(self):
+        await self.sync(row(A, 'Archived', 'old=1', archived=True))
+        await self.move_key(A, _catalog_key('mephisto', 'aio:'+B))
+        before = (await self.records())[0]
+        await self.sync(row(B, 'Active', 'new=1'))
+        records = {str(r['aio_uuid']):r for r in await self.records()}
+        self.assertEqual(records[A], before)
+        self.assertNotEqual(records[A]['catalog_key'], records[B]['catalog_key'])
+        self.assertFalse(records[B]['aio_archived'])
+
+    async def test_unbound_legacy_seed_key_is_not_taken_by_unrelated_uuid(self):
+        await self.store.seed_catalog((self.seed('Legacy'),))
+        reserved = _catalog_key('mephisto', 'aio:'+B)
+        async with await self.store._connect() as c:
+            await c.execute('UPDATE ticketing.advertiser_catalog SET catalog_key=%s WHERE profile_key=%s AND aio_uuid IS NULL', (reserved,'mephisto'))
+        before = (await self.records())[0]
+        await self.sync(row(B, 'New', 'new=1'))
+        records = await self.records()
+        self.assertEqual(next(r for r in records if r['aio_uuid'] is None), before)
+        self.assertNotEqual(next(r for r in records if str(r['aio_uuid'])==B)['catalog_key'], reserved)
+
+    async def test_concurrent_same_uuid_with_occupied_key_has_one_stable_record(self):
+        await self.sync(row(A, 'Legacy', 'keep=1'))
+        await self.move_key(A, _catalog_key('mephisto', 'aio:'+B))
+        before = (await self.records())[0]
+        original_connect = self.store._connect
+        barrier = asyncio.Barrier(2)
+
+        class InitialReadBarrier:
+            def __init__(self, connection):
+                self.connection = connection
+                self.waited = False
+
+            async def __aenter__(self):
+                await self.connection.__aenter__()
+                return self
+
+            async def __aexit__(self, *args):
+                return await self.connection.__aexit__(*args)
+
+            def __getattr__(self, name):
+                return getattr(self.connection, name)
+
+            async def execute(self, query, *args, **kwargs):
+                cursor = await self.connection.execute(query, *args, **kwargs)
+                if not self.waited and 'WHERE profile_key=%s AND aio_uuid=%s' in query:
+                    self.waited = True
+                    await barrier.wait()
+                return cursor
+
+        async def connect():
+            return InitialReadBarrier(await original_connect())
+
+        with patch.object(self.store, '_connect', side_effect=connect):
+            await asyncio.wait_for(asyncio.gather(self.sync(row(B,'New','same=1')),self.sync(row(B,'New','same=1'))), timeout=10)
+        records = {str(r['aio_uuid']):r for r in await self.records()}
+        self.assertEqual(set(records), {A,B})
+        self.assertEqual(records[A], before)
+        self.assertNotEqual(records[B]['catalog_key'], before['catalog_key'])
+
+    async def test_unrelated_unique_violation_is_not_hidden_by_key_retries(self):
+        import psycopg
+        await self.sync(row(A, 'Keep', 'same=1'))
+        before = await self.records()
+        async with await self.store._connect() as c:
+            await c.execute('CREATE UNIQUE INDEX catalog_test_parameters_unique ON ticketing.advertiser_catalog(profile_key,url_parameters)')
+        try:
+            with self.assertRaises(psycopg.errors.UniqueViolation) as error:
+                await self.sync(row(B, 'New', 'same=1'))
+            self.assertEqual(error.exception.diag.constraint_name, 'catalog_test_parameters_unique')
+            self.assertEqual(await self.records(), before)
+        finally:
+            async with await self.store._connect() as c:
+                await c.execute('DROP INDEX ticketing.catalog_test_parameters_unique')
+
+    async def test_key_occupied_in_another_profile_does_not_force_rekey(self):
+        await self.sync(row(A, 'Mephisto', 'm=1'))
+        reserved = (await self.records())[0]['catalog_key']
+        with patch('app.services.aio_advertiser_store._catalog_key', return_value=reserved) as candidates:
+            await self.sync(row(B, 'Kalisto', 'k=1'), profile='kalisto')
+        self.assertEqual(candidates.call_count, 1)
+        self.assertEqual((await self.records('kalisto'))[0]['catalog_key'], reserved)
+        self.assertEqual(str((await self.records())[0]['aio_uuid']), A)
+
 
 
 if __name__ == '__main__':

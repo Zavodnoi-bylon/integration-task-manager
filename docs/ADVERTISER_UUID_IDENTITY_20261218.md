@@ -1,3 +1,6 @@
+> Follow-up18December: Kalisto failed on an occupied internal key; the global
+> update did not complete. [Tested worker-only candidate, not deployed](ADVERTISER_KEY_COLLISION_20261218.md).
+
 # AIO advertiser UUID identity — 18 December 2026
 
 ## Verified production state, 13:35 Moscow
@@ -89,3 +92,25 @@ UUID rows. On failure stop only sync and repair forward while preserving the
 compatible readers/schema and all data. Restore of the former name constraint
 requires a separate conflict review; do not merge/delete advertisers to force it.
 Do not restore a whole old PostgreSQL dump or change users/tickets for rollback.
+
+## Follow-up18December14:19Moscow
+
+Mephisto full refresh SUCCEEDED14:14:35Moscow:142listed,142detailed,
+142database rows committed. Runtime catalog exposes all142active records;
+Kalisto still shows177while its Traffic Angels full cycle is running.
+AI Buying G completed13:39:29,16listed/detailed/committed. The global update
+is NOT complete yet. Both Mini Apps healthy/public200; sync running/restarts0.
+All316prior UUID/catalog_key mappings remain intact; no post-cutover sync
+exception was found in the worker logs.
+
+The observed Mephisto failure alert was opened/sent13:14:42, BEFORE the UUID
+cutover. It referred to the OLD failed manual attempt17December15:07Moscow.
+During the long replacement run its incident detail changed to “not completed
+in30minutes”; that threshold did not mean the new run had failed. Both Mephisto
+incidents resolved and recovery notifications were sent by the existing watcher
+at14:17:30. Current incident active flags are0. No monitor rule was modified.
+
+Read-only evidence: runtime-check-1417.private.log and CHECK_1418.json in the
+existing private change directory. No messages sent by this check; no database
+or runtime modifications. Do not restart the successful Mephisto job or poll
+through completion of the remaining Kalisto background cycle in chat.

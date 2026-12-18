@@ -9,6 +9,7 @@ from typing import Any
 
 import psycopg
 from psycopg.conninfo import make_conninfo
+from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -62,6 +63,56 @@ def _catalog_key(profile_key: str, identity: str) -> str:
     return hashlib.sha256(
         f"{profile_key}\0{identity}".encode("utf-8")
     ).hexdigest()[:12]
+
+
+async def _insert_uuid_advertiser(
+    connection: psycopg.AsyncConnection,
+    *,
+    profile_key: str,
+    row: SyncedAdvertiser,
+    completed_at: datetime,
+) -> None:
+    advertiser = row.advertiser
+    identity = f"aio:{advertiser.uuid}"
+    for attempt in range(32):
+        candidate = _catalog_key(
+            profile_key,
+            identity if attempt == 0 else f"{identity}:collision:{attempt}",
+        )
+        try:
+            # A legacy key can already belong to another UUID. Roll back only
+            # that INSERT attempt; never rekey/replace the existing record.
+            async with connection.transaction():
+                await connection.execute(
+                    """
+                    INSERT INTO ticketing.advertiser_catalog (
+                        profile_key,catalog_key,aio_uuid,name,url_parameters,
+                        technician_note,priority,external_id_policy,source,
+                        aio_created_at,aio_updated_at,aio_archived,
+                        last_seen_at,synced_at
+                    ) VALUES (
+                        %s,%s,%s,%s,%s,NULL,0,'[]'::jsonb,'aio',
+                        %s,%s,%s,%s,%s
+                    )
+                    ON CONFLICT (profile_key,aio_uuid) WHERE aio_uuid IS NOT NULL
+                    DO UPDATE SET
+                        name=EXCLUDED.name,url_parameters=EXCLUDED.url_parameters,
+                        source='aio',aio_created_at=EXCLUDED.aio_created_at,
+                        aio_updated_at=EXCLUDED.aio_updated_at,
+                        aio_archived=EXCLUDED.aio_archived,
+                        last_seen_at=EXCLUDED.last_seen_at,synced_at=EXCLUDED.synced_at
+                    """,
+                    (
+                        profile_key,candidate,advertiser.uuid,advertiser.name,
+                        row.url_parameters,advertiser.created_at,advertiser.updated_at,
+                        advertiser.is_archived,completed_at,completed_at,
+                    ),
+                )
+            return
+        except UniqueViolation as exc:
+            if exc.diag.constraint_name != "advertiser_catalog_pkey":
+                raise
+    raise RuntimeError("Unable to allocate a free advertiser catalog key")
 
 
 class AioAdvertiserStore:
@@ -277,30 +328,11 @@ class AioAdvertiserStore:
                             ),
                         )
                     else:
-                        await connection.execute(
-                            """
-                            INSERT INTO ticketing.advertiser_catalog (
-                                profile_key,catalog_key,aio_uuid,name,url_parameters,
-                                technician_note,priority,external_id_policy,source,
-                                aio_created_at,aio_updated_at,aio_archived,
-                                last_seen_at,synced_at
-                            ) VALUES (
-                                %s,%s,%s,%s,%s,NULL,0,'[]'::jsonb,'aio',
-                                %s,%s,%s,%s,%s
-                            )
-                            """,
-                            (
-                                profile_key,
-                                _catalog_key(profile_key, f"aio:{advertiser.uuid}"),
-                                advertiser.uuid,
-                                advertiser.name,
-                                row.url_parameters,
-                                advertiser.created_at,
-                                advertiser.updated_at,
-                                advertiser.is_archived,
-                                completed_at,
-                                completed_at,
-                            ),
+                        await _insert_uuid_advertiser(
+                            connection,
+                            profile_key=profile_key,
+                            row=row,
+                            completed_at=completed_at,
                         )
                     updated += 1
                 ambiguous_names = [name for name, count in name_counts.items() if count > 1]
