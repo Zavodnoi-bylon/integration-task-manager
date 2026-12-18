@@ -1,3 +1,12 @@
+**18December13:35Moscow: advertiser UUID identity deployed; full refresh RUNNING.**
+Name uniqueness blocked TA/TheRaw updates. Migration0026 preserves316existing
+UUID/catalog_key bindings and supports equal names under different UUIDs.
+Two web images and advertiser-sync updated, healthy/running, environment/ACL
+and12othercontainers unchanged.9PG/39regression/5candidate smokes, schema-only
+restore/idempotence and changed-service audits0findings passed. Both full jobs
+claimed13:34:37; completion NOT verified, ETA14:20–15:05Moscow.
+[Code, receipts and next check](ADVERTISER_UUID_IDENTITY_20261218.md).
+
 ## Mephisto author readers — deployed17December17:32Moscow
 
 Code6df9001,image2877b646285d healthy/restarts0. Nelli sees all9Mephisto-account

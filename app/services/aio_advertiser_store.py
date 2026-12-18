@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -158,8 +159,14 @@ class AioAdvertiserStore:
                         profile_key,catalog_key,aio_uuid,name,url_parameters,
                         technician_note,priority,external_id_policy,source,
                         aio_archived,synced_at
-                    ) VALUES (%s,%s,NULL,%s,%s,%s,%s,%s,'seed',false,now())
-                    ON CONFLICT (profile_key,normalized_name) DO UPDATE SET
+                    )
+                    SELECT %s,%s,NULL,%s,%s,%s,%s,%s,'seed',false,now()
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM ticketing.advertiser_catalog
+                        WHERE profile_key=%s AND normalized_name=lower(btrim(%s))
+                          AND catalog_key<>%s
+                    )
+                    ON CONFLICT (profile_key,catalog_key) DO UPDATE SET
                         url_parameters=CASE
                             WHEN ticketing.advertiser_catalog.aio_uuid IS NULL
                             THEN EXCLUDED.url_parameters
@@ -179,6 +186,9 @@ class AioAdvertiserStore:
                         row.technician_note,
                         row.priority,
                         Jsonb(list(row.external_id_policy)),
+                        row.profile_key,
+                        row.name,
+                        key,
                     ),
                 )
                 if await cursor.fetchone():
@@ -208,6 +218,10 @@ class AioAdvertiserStore:
         full: bool,
         completed_at: datetime,
     ) -> int:
+        identifiers = [row.advertiser.uuid for row in rows]
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError("Duplicate AIO advertiser UUID in one snapshot")
+        name_counts = Counter(row.advertiser.name.strip().lower() for row in rows)
         updated = 0
         async with await self._connect() as connection:
             for profile_key in profiles:
@@ -217,20 +231,29 @@ class AioAdvertiserStore:
                         """
                         SELECT catalog_key
                         FROM ticketing.advertiser_catalog
-                        WHERE profile_key=%s
-                          AND (aio_uuid=%s OR normalized_name=lower(btrim(%s)))
-                        ORDER BY (aio_uuid=%s) DESC
-                        LIMIT 1
+                        WHERE profile_key=%s AND aio_uuid=%s
                         FOR UPDATE
                         """,
                         (
                             profile_key,
                             advertiser.uuid,
-                            advertiser.name,
-                            advertiser.uuid,
                         ),
                     )
                     existing = await cursor.fetchone()
+                    # A legacy static row may acquire its FIRST UUID only when
+                    # this name is unambiguous in the incoming snapshot. Never
+                    # reassign an already bound record because names coincide.
+                    if existing is None and name_counts[advertiser.name.strip().lower()] == 1:
+                        cursor = await connection.execute(
+                            """
+                            SELECT catalog_key FROM ticketing.advertiser_catalog
+                            WHERE profile_key=%s AND aio_uuid IS NULL
+                              AND source='seed' AND normalized_name=lower(btrim(%s))
+                            FOR UPDATE
+                            """,
+                            (profile_key, advertiser.name),
+                        )
+                        existing = await cursor.fetchone()
                     if existing:
                         await connection.execute(
                             """
@@ -280,6 +303,18 @@ class AioAdvertiserStore:
                             ),
                         )
                     updated += 1
+                ambiguous_names = [name for name, count in name_counts.items() if count > 1]
+                if ambiguous_names:
+                    # Preserve ambiguous legacy rows as history, while offering
+                    # the separate, authoritative UUID records in the picker.
+                    await connection.execute(
+                        """
+                        UPDATE ticketing.advertiser_catalog SET aio_archived=true
+                        WHERE profile_key=%s AND aio_uuid IS NULL AND source='seed'
+                          AND normalized_name=ANY(%s)
+                        """,
+                        (profile_key, ambiguous_names),
+                    )
             await connection.execute(
                 """
                 INSERT INTO ticketing.aio_advertiser_sync_state (

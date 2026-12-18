@@ -31,6 +31,7 @@ private Compose `compose.private.json`, БД `task_manager_staging_20261203`.
 Исходные ссылки нового рекламодателя Mephisto — [MEPHISTO_NEW_ADVERTISER](docs/MEPHISTO_NEW_ADVERTISER.md).
 Несколько лендов в одной заявке TA — [KALISTO_LANDINGS](docs/KALISTO_LANDINGS.md).
 Полный каталог рекламодателей и профильная справка — [ADVERTISER_CATALOG_UI](docs/ADVERTISER_CATALOG_UI.md).
+Идентификация рекламодателей AIO по UUID и полный refresh — [ADVERTISER_UUID_IDENTITY](docs/ADVERTISER_UUID_IDENTITY_20261218.md).
 Надёжность submit черновиков и доставки уведомлений, миграция `0019` и безопасная
 диагностика очереди — [RELIABILITY_FIXES_20261125](docs/RELIABILITY_FIXES_20261125.md).
 

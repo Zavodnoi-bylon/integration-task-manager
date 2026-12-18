@@ -81,7 +81,7 @@ def _entries(
         if not name:
             raise ValueError(f"Empty advertiser name for bot {bot_key}")
         normalized = name.casefold()
-        if normalized in normalized_names:
+        if not database_rows and normalized in normalized_names:
             raise ValueError(f"Duplicate advertiser name for {bot_key}: {name}")
         key = (
             str(row.get("catalog_key") or "").strip()
@@ -110,7 +110,7 @@ def _entries(
                 ),
             )
         )
-    return tuple(sorted(result, key=lambda item: item.name.casefold()))
+    return tuple(sorted(result, key=lambda item: (item.name.casefold(), item.key)))
 
 
 class AdvertiserCatalog:
