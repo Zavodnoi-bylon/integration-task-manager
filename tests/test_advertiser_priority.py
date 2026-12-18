@@ -223,4 +223,65 @@ class CoordinatorRaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls,[])
 
 
+class StartupScheduleTests(unittest.IsolatedAsyncioTestCase):
+    def settings(self, timestamp=0):
+        return worker.AdvertiserWorkerSettings(
+            aio_token='', profiles=('kalisto','mephisto'), catalog_path=Path('unused'),
+            request_poll_seconds=.005, sync_seconds=3600, controller_enabled=True,
+            controller_base_url='https://controller.example', controller_service_token='test-credential',
+            schedule_not_before_epoch=timestamp)
+
+    async def test_deferred_schedule_allows_only_requested_kalisto_until_deadline(self):
+        store=MemoryStore(('kalisto',));await store.request('kalisto')
+        deferred=asyncio.Event();release=asyncio.Event();scheduled=asyncio.Event();calls=[]
+        original_sleep=asyncio.sleep
+
+        async def sleep(delay):
+            if delay>100 and not deferred.is_set():
+                deferred.set();await release.wait()
+            else:
+                await original_sleep(delay)
+
+        async def run_once(*args,**kwargs):
+            calls.append((kwargs.get('request_class'),kwargs.get('profiles')))
+            if kwargs.get('request_class')=='scheduled':scheduled.set()
+            return worker.AdvertiserSyncSummary(True,1,1,1,1)
+
+        with (patch.object(worker,'run_once',side_effect=run_once),patch.object(worker.asyncio,'sleep',side_effect=sleep)):
+            service=asyncio.create_task(worker._serve_controlled(self.settings(datetime.now(timezone.utc).timestamp()+3600),store))
+            try:
+                await asyncio.wait_for(deferred.wait(),1)
+                await asyncio.wait_for(store.done.wait(),1)
+                self.assertEqual(calls,[('manual',('kalisto',))])
+                self.assertEqual(store.completed,[('kalisto',True)])
+                release.set();await asyncio.wait_for(scheduled.wait(),1)
+                self.assertEqual(calls[1],('scheduled',None))
+            finally:
+                service.cancel()
+                with suppress(asyncio.CancelledError):await service
+
+    async def test_expired_schedule_marker_keeps_immediate_start(self):
+        store=MemoryStore(());scheduled=asyncio.Event()
+        async def run_once(*args,**kwargs):
+            if kwargs.get('request_class')=='scheduled':scheduled.set()
+            return worker.AdvertiserSyncSummary(True,1,1,1,1)
+        with patch.object(worker,'run_once',side_effect=run_once):
+            service=asyncio.create_task(worker._serve_controlled(self.settings(1),store))
+            try:await asyncio.wait_for(scheduled.wait(),1)
+            finally:
+                service.cancel()
+                with suppress(asyncio.CancelledError):await service
+
+    async def test_schedule_marker_is_opt_in_and_read_from_environment(self):
+        with patch.dict('os.environ',{'AIO_TOKEN':'test-token'},clear=True):
+            self.assertEqual(worker.AdvertiserWorkerSettings.from_env().schedule_not_before_epoch,0)
+            with patch.dict('os.environ',{'AIO_ADVERTISER_SCHEDULE_NOT_BEFORE':'1700000000'}):
+                self.assertEqual(worker.AdvertiserWorkerSettings.from_env().schedule_not_before_epoch,1700000000)
+
+    async def test_invalid_schedule_marker_is_rejected(self):
+        for value in (-1,float('nan'),float('inf')):
+            with self.subTest(value=value),self.assertRaises(RuntimeError):self.settings(value)
+
+
+
 if __name__=='__main__':unittest.main()

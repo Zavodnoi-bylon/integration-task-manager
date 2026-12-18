@@ -1,6 +1,51 @@
 # Occupied advertiser catalog key —18December2026
 
-## Current state: candidate tested, NOT DEPLOYED
+## Production deployment18December16:28Moscow
+
+Owner explicitly approved deployment and a Kalisto-only retry; Mephisto must
+not be refreshed again for this operation. Active advertiser-sync image:
+sha256:8807910071b05e32b4c215ff0c66a757cf3ddde52486e4f224e69f1fd21d9ab9
+Base826c89a35086retained; only the shared advertiser-sync container changed.
+All14other running containers,319prior UUID/key mappings and schema0026 remained
+unchanged. Both Mini Apps healthy/public200. Kalisto manual request was claimed
+16:28:04Moscow and still RUNNING at16:28:47; completion NOT verified. Estimated
+30–60minutes, approximately17:00–17:30Moscow. No Telegram message sent by rollout.
+
+The candidate also includes a narrowly scoped startup-scheduling guard in
+app/workers/aio_advertisers.py. AIO_ADVERTISER_SCHEDULE_NOT_BEFORE is an optional
+nonnegative finite Unix timestamp; default0retains immediate startup behavior.
+It delays only the FIRST scheduled cycle, never manual intake. The deployment
+preserved the old worker's next scheduled deadline,19December02:50:38Moscow,
+instead of re-running both profiles on restart. The absolute marker expires
+naturally and cannot permanently disable later scheduled cycles. Four new tests
+prove only Kalisto runs manually during the delay and normal scheduling resumes.
+
+17PostgreSQL and43existing/scheduling regressions passed, plus candidate smoke;
+schema-only restore/idempotence and syntax/E9/F/diff checks passed. Final dependency
+audit:28packages/0known findings. No new dependencies or migrations.
+
+Before/after Mephisto catalog digest, sync state and refresh request matched.
+Only the two Kalisto source full markers were reset and only its existing manual
+queue row was requested. AIO controller and producer serialization remain intact.
+Runtime source hashes, unchanged environment except the new absolute marker,
+worker running/restarts0 and both public pages verified. No new sync exception.
+
+Final build, tests and audit:
+/opt/team-activity-prod/build/advertiser-key-collision-release-20261218/
+Apply/rollback checkpoint and evidence:
+/opt/team-activity-prod/changes/advertiser-key-collision-release-20261218/
+APPLIED.json, START_VERIFIED.json, compose.before.private.json and the prior
+Mephisto/binding snapshots. Do not restore DB snapshots to roll back code.
+
+Before the retained next schedule, booting the old826worker would immediately
+run both profiles because it does not understand the new marker. If bootstrap
+fails, stop only sync and repair forward; the guarded apply helper preserves the
+old Compose without auto-starting that old loop. Keep Mini Apps/schema/catalogs.
+After code replacement and a retry, confirm TA184/184(or the new AIO count), the
+Kalisto queue outcome, every old UUID/key pair and the collision record. Do not
+wait through the background job in chat or enqueue another Mephisto request.
+
+## Historical preparation checkpoint,15:22Moscow
 
 Mephisto full refresh succeeded14:14:35Moscow:142of142advertisers.
 Kalisto/TA manual run failed14:21:09; the scheduled run also failed14:50:38.
@@ -50,9 +95,9 @@ Candidate: sha256:dec06c4ddc56c1bfec2d3e34c467e84e1f777d43de9e838792451865e543ca
 Rollback/base: sha256:826c89a35086f853528fcc7271cc22affb836766de36015d84d78c98a1cc867b
 Private build/tests/schema-only evidence:
 /opt/team-activity-prod/build/advertiser-key-collision-20261218/
-sha256:dec06c4ddc56c1bfec2d3e34c467e84e1f777d43de9e838792451865e543cae8S.json and TESTED.json identify exact images and checks.
+CANDIDATES.json and TESTED.json identify exact images and checks.
 
-## Later application and rollback
+## Historical application plan (superseded above)
 
 Deployment and a new sync were NOT performed as part of this delegated prepare/
 verify task. For a separately authorized application, change only the existing

@@ -1,3 +1,11 @@
+**18December16:28Moscow: occupied-key fix DEPLOYED; Kalisto retry RUNNING.**
+Worker8807910071b0only,14othercontainers unchanged.319old bindings preserved;
+Mephisto142catalog/state/request unchanged and not queued. Next scheduled cycle
+retained19December02:50Moscow using an expiring absolute startup marker.
+Kalisto claimed16:28:04, completion NOT verified; ETA17:00–17:30Moscow.
+17PG+43regressions/audit28packages0findings; both web healthy/public200.
+[Deployment, exact scope and next check](ADVERTISER_KEY_COLLISION_20261218.md).
+
 **18December15:22Moscow: Kalisto refresh FAILED; occupied-key fix tested, NOT DEPLOYED.**
 TA commit hit advertiser_catalog_pkey after all184parameter reads;23UUIDs remain
 missing. Mephisto is complete142/142. A worker-only candidate preserves old keys

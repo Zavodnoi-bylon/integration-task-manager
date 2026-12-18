@@ -1,3 +1,6 @@
+>18December16:28Moscow: occupied-key worker fix deployed, Kalisto-only retry
+>RUNNING; Mephisto142unchanged. [Actual deployment](ADVERTISER_KEY_COLLISION_20261218.md).
+
 > Follow-up18December: Kalisto failed on an occupied internal key; the global
 > update did not complete. [Tested worker-only candidate, not deployed](ADVERTISER_KEY_COLLISION_20261218.md).
 

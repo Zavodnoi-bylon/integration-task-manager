@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import logging
+import math
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -85,8 +86,11 @@ class AdvertiserWorkerSettings:
     controller_base_url: str = ""
     controller_service_token: str = field(default="", repr=False)
     controller_max_wait_seconds: float = 600.0
+    schedule_not_before_epoch: float = 0.0
 
     def __post_init__(self) -> None:
+        if not math.isfinite(self.schedule_not_before_epoch) or self.schedule_not_before_epoch < 0:
+            raise RuntimeError("AIO_ADVERTISER_SCHEDULE_NOT_BEFORE must be a nonnegative finite timestamp")
         if self.controller_enabled:
             AioControllerConfig(self.controller_base_url, self.controller_service_token,
                                 self.controller_max_wait_seconds)
@@ -140,6 +144,7 @@ class AdvertiserWorkerSettings:
             controller_base_url=os.getenv("AIO_CONTROLLER_BASE_URL", "").strip(),
             controller_service_token=os.getenv("AIO_CONTROLLER_SERVICE_TOKEN", "").strip(),
             controller_max_wait_seconds=_positive_float("AIO_CONTROLLER_MAX_WAIT_SECONDS", "600"),
+            schedule_not_before_epoch=float(os.getenv("AIO_ADVERTISER_SCHEDULE_NOT_BEFORE", "0")),
         )
 
 
@@ -414,6 +419,11 @@ async def _serve_controlled(settings: AdvertiserWorkerSettings, store: AioAdvert
             await asyncio.sleep(settings.request_poll_seconds)
 
     async def scheduled() -> None:
+        # A worker-only release can retain the already planned next cycle;
+        # manual producers remain available immediately for either profile.
+        delay = max(0.0, settings.schedule_not_before_epoch - datetime.now(timezone.utc).timestamp())
+        if delay:
+            await asyncio.sleep(delay)
         while True:
             try:
                 await run_once(settings, request_class="scheduled", coordinator=coordinator)
@@ -434,7 +444,7 @@ async def serve(settings: AdvertiserWorkerSettings) -> None:
         await _serve_controlled(settings, store)
         return
     loop = asyncio.get_running_loop()
-    next_scheduled_at = 0.0
+    next_scheduled_at = loop.time() + max(0.0, settings.schedule_not_before_epoch - datetime.now(timezone.utc).timestamp())
     while True:
         claimed_profiles: tuple[str, ...] = ()
         scheduled = False
