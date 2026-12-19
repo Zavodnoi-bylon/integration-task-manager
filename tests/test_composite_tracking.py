@@ -50,6 +50,6 @@ class CompositeServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await service.format_offer(advertiser="Advertiser", source_body=body, cap="uncap", cap_mode="unlim", url_parameters=TAIL, naming_preferences={"no_rate": True})
         self.assertEqual(len(result.results), 4)
         for label, item in zip(labels, result.results):
-            self.assertEqual(item.naming, "Advertiser | Brand | FB | Slots | BR | uncap | " + label)
+            self.assertEqual(item.naming, "Advertiser | Brand | FB | Slots | BR | unlim | " + label)
             self.assertNotIn("{SUB1}", item.url)
             self.assertIn("prefix_" + BUYER + "_" + label, item.url)

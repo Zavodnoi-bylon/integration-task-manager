@@ -21,7 +21,7 @@ class BackendPreparedUrlsTests(unittest.IsolatedAsyncioTestCase):
                 naming_preferences={},url_parameters='?campaign={{aio.visit.fields.fb_ad_name}}',prepared_source_urls=clean)
             self.assertEqual(result.results[0].url,clean[0])
             self.assertEqual(result.results[0].warnings,())
-            self.assertIn(' | FB | Slots | IN | 25$ | cap 20 FTD lifetime',result.results[0].naming)
+            self.assertEqual(result.results[0].naming, 'Fixture | Product | FB | Slots | IN | 25$ | cap 20 FTD')
             with self.assertRaises(ValueError):
                 await service.format_offer(advertiser='Fixture',source_body=clean[0],cap=20,naming_preferences={},prepared_source_urls=('https://different.test/',))
 

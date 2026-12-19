@@ -33,7 +33,7 @@ class MephistoParameterRemovalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.context['removable_placeholder_parameters'],[
             {'source_url_index':1,'parameter':'web_id','placeholder':'{{web_id}}'}])
         self.assertEqual(result.results[0].url,RESULT)
-        self.assertIn(' | FB | Slots | IN | 25$ | cap 20 FTD lifetime',result.results[0].naming)
+        self.assertEqual(result.results[0].naming, 'Fixture Ads | Fixture Product | FB | Slots | IN | 25$ | cap 20 FTD')
 
     async def test_unexpected_mapped_parameter_remains_rejected(self):
         with self.assertRaises(DestinationFormatterError) as error:

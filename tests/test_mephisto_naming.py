@@ -44,17 +44,35 @@ class MephistoNamingTests(unittest.TestCase):
             json.dumps({"results": rows}), advertiser="Reconnect", cap=100,
             cap_mode="lifetime", preferences={},
         )
-        base = "Reconnect | TigerX | FB | Slots | BR | 15$ | cap 100 FTD lifetime"
+        base = "Reconnect | TigerX | FB | Slots | BR | 15$ | cap 100 FTD"
         self.assertEqual([item.naming for item in result],
                          [base, base + " | REG", base + " | Wheel"])
 
+    def test_cap_labels_for_each_mode_with_optional_landing(self):
+        rows = [extraction(product="Winz", geo="DE", rate_value="200", landing_name=label)
+                for label in (None, "REG")]
+        cases = [
+            (20, "lifetime", "cap 20 FTD"),
+            (20, "daily", "cap 20 FTD daily"),
+            (20, "monthly", "cap 20 FTD monthly"),
+            ("uncap", "unlim", "unlim"),
+        ]
+        for cap, mode, label in cases:
+            with self.subTest(mode=mode):
+                results = parse_mephisto_results(
+                    json.dumps({"results": rows}), advertiser="MoonWalkers",
+                    cap=cap, cap_mode=mode, preferences={},
+                )
+                base = f"MoonWalkers | Winz | FB | Slots | DE | 200$ | {label}"
+                self.assertEqual([result.naming for result in results], [base, base + " | REG"])
+
     def test_product_fallback_and_all_required_components(self):
         result = parse(extraction())[0]
-        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | BR | 16$ | cap 30 FTD lifetime")
+        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | BR | 16$ | cap 30 FTD")
 
     def test_explicit_product_and_extracted_exceptions_beat_defaults(self):
         result = parse(extraction(product="1win", source="ASO", approach="Crash"))[0]
-        self.assertEqual(result.naming, "Trader | 1win | ASO | Crash | BR | 16$ | cap 30 FTD lifetime")
+        self.assertEqual(result.naming, "Trader | 1win | ASO | Crash | BR | 16$ | cap 30 FTD")
 
     def test_manual_choices_override_extraction(self):
         result = parse(extraction(product="1win", source="FB", approach="Slots"),
@@ -63,7 +81,7 @@ class MephistoNamingTests(unittest.TestCase):
 
     def test_landing_is_optional_and_rate_does_not_lose_integer_zeroes(self):
         result = parse(extraction(rate_value="100.00", currency="EUR", landing_name="reg"))[0]
-        self.assertTrue(result.naming.endswith(" | 100€ | cap 30 FTD lifetime | reg"))
+        self.assertTrue(result.naming.endswith(" | 100€ | cap 30 FTD | reg"))
 
     def test_unknown_product_falls_back_and_missing_real_data_is_reported(self):
         self.assertIn("Trader | Trader |", parse(extraction(product="Brand не указан"))[0].naming)
@@ -73,9 +91,9 @@ class MephistoNamingTests(unittest.TestCase):
 
     def test_optional_modes_are_independent_and_never_make_empty_components(self):
         cases = [
-            ({"no_rate": True}, extraction(rate_value=None, currency=None), "Trader | Trader | FB | Slots | BR | cap 30 FTD lifetime"),
-            ({"multigeo": True}, extraction(geo=None), "Trader | Trader | FB | Slots | MULTIGEO | 16$ | cap 30 FTD lifetime"),
-            ({"no_rate": True, "multigeo": True}, extraction(geo=None, rate_value=None, currency=None), "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD lifetime"),
+            ({"no_rate": True}, extraction(rate_value=None, currency=None), "Trader | Trader | FB | Slots | BR | cap 30 FTD"),
+            ({"multigeo": True}, extraction(geo=None), "Trader | Trader | FB | Slots | MULTIGEO | 16$ | cap 30 FTD"),
+            ({"no_rate": True, "multigeo": True}, extraction(geo=None, rate_value=None, currency=None), "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD"),
         ]
         for preferences, row, expected in cases:
             with self.subTest(preferences=preferences):
@@ -97,12 +115,12 @@ class MephistoNamingTests(unittest.TestCase):
     def test_optional_modes_preserve_landing_labels_and_new_advertiser_url(self):
         url = "https://example.test/?click={clickid}"
         result = parse(extraction(landing_name="Wheel"), {"no_rate": True, "multigeo": True}, source_urls=(url,))[0]
-        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD lifetime | Wheel")
+        self.assertEqual(result.naming, "Trader | Trader | FB | Slots | MULTIGEO | cap 30 FTD | Wheel")
         self.assertEqual(result.url, url)
 
     def test_unlimited_cap_has_no_fake_numeric_value(self):
         result = parse_mephisto_results(json.dumps({"results": [extraction()]}), advertiser="Trader", cap="uncap", cap_mode="unlim", preferences={})[0]
-        self.assertTrue(result.naming.endswith(" | uncap"))
+        self.assertTrue(result.naming.endswith(" | unlim"))
 
     def test_missing_fields_are_collected_across_all_destinations(self):
         rows=[extraction(geo=None),extraction(rate_value=None,currency=None),extraction(geo=None)]

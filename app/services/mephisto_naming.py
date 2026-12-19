@@ -6,7 +6,9 @@ from decimal import Decimal, InvalidOperation
 
 from app.domain import CapValue
 from app.services.destination_contract import (
-    DestinationContractError, DestinationResultItem, parse_model_results,
+    DestinationContractError,
+    DestinationResultItem,
+    parse_model_results,
 )
 
 _MISSING = {"", "unknown", "unspecified", "not specified", "not provided", "n/a", "none", "null", "—", "-"}
@@ -99,9 +101,11 @@ def parse_mephisto_results(
             currency = {"USD": "$", "EUR": "€", "RUB": "₽", "GBP": "£"}.get(currency.upper(), currency)
             rate_text = f"{number}{currency}" if currency in {"$", "€", "₽", "£"} else f"{number} {currency}"
         if cap == "uncap" and cap_mode == "unlim":
-            cap_text = "uncap"
+            cap_text = "unlim"
         elif isinstance(cap, int) and not isinstance(cap, bool) and cap_mode in {"daily", "monthly", "lifetime"}:
-            cap_text = f"cap {cap} FTD {cap_mode}"
+            cap_text = f"cap {cap} FTD"
+            if cap_mode != "lifetime":
+                cap_text += f" {cap_mode}"
         else:
             raise DestinationContractError("Invalid trusted CAP", code="invalid_naming_components")
         parts = [advertiser_component, product, source, approach, geo]

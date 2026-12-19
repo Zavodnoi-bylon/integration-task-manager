@@ -1123,7 +1123,7 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["processing_status"], "validated")
 
 
-    async def test_mephisto_new_advertiser_keeps_original_placeholder_url(self):
+    async def test_mephisto_new_advertiser_preserves_source_and_cap_in_ticket(self):
         import json
         import tempfile
         from pathlib import Path
@@ -1151,8 +1151,25 @@ class PostgresIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls),1)
         gateway=PostgresMiniAppGateway(self.db,profile_key='mephisto',profile_name='Mephisto',advertiser_catalog=EmptyCatalog(),postback_service=EmptyPostbacks())
         detail=await gateway.get_ticket_view(profile_key='mephisto',actor=Actor(200,'Tech','technician'),ticket_id=created.ticket_id)
-        self.assertEqual(detail.destination_results[0].url,original)
-        self.assertEqual(detail.destination_results[0].naming,'New Trader | Example | FB | Slots | IN | 15$ | cap 50 FTD lifetime')
+        self.assertEqual(detail.destination_results[0].url, "https://example.test/click?offer_id=1")
+        self.assertEqual([item.model_dump() for item in detail.url_parameter_instructions], [
+            {"source_url_index": 1, "parameter": "partner_click_id", "value": "{partner_click_id}"}
+        ])
+        self.assertEqual(detail.destination_results[0].naming,'New Trader | Example | FB | Slots | IN | 15$ | cap 50 FTD')
+        async with self.db.pool.connection() as connection:
+            saved = await (await connection.execute(
+                "SELECT metadata, description FROM ticketing.tickets WHERE ticket_id=%s",
+                (created.ticket_id,),
+            )).fetchone()
+            source = await (await connection.execute(
+                "SELECT body FROM ticketing.ticket_messages WHERE ticket_id=%s AND author_role='client'",
+                (created.ticket_id,),
+            )).fetchone()
+        self.assertIn(original, source["body"])
+        self.assertEqual(saved["metadata"]["cap_mode"], "lifetime")
+        self.assertEqual(saved["metadata"]["cap"], 50)
+        self.assertIn(detail.destination_results[0].naming, saved["description"])
+        self.assertNotIn("FTD lifetime", saved["description"])
         self.assertTrue(detail.new_advertiser)
         self.assertEqual(detail.important_comment,'Test registration first')
 
