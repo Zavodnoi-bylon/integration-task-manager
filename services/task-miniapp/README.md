@@ -1,7 +1,7 @@
 # dest_bot Mini App
 
 Текущий тестовый Task Manager — `@experementa1_bot` в корпоративном облаке,
-VM `task-manager-test`, профиль `mephisto`, https://task-manager-test.wisd.me/.
+VM `task-manager-test`, профиль `mephisto`, https://team-activity.wisd.me/test/.
 Инструкция активного deployment: [TEST_ENVIRONMENT](../../docs/TEST_ENVIRONMENT.md).
 Этот каталог входит в канонический Integration Task Manager. Описание отдельного
 прототипа ниже историческое; его локальный Compose не управляет cloud-стендом.
@@ -91,3 +91,16 @@ web-процесса и два outbox worker с разными bot token/env. С
 Web healthcheck проверяет HTTP и PostgreSQL, worker healthcheck — свежий heartbeat.
 Telegram-доставка имеет семантику at-least-once: после неопределённого
 сетевого исхода Telegram одно безопасное повторное уведомление возможно.
+
+
+## Browser regression: draft deletion and notifications
+
+From `services/task-miniapp`, run `node --test tests/browser/draft_delete.browser.cjs`.
+Requires local Chrome/Chromium; use `CHROME_BIN` if it is not in a standard location.
+The test serves the shipped HTML/JS/CSS only on loopback, replaces backend calls with
+synthetic drafts, and uses an isolated browser profile. It checks two deletions,
+advertiser tap/search/selection while a notification overlaps the field, and the
+form after the notification expires at mobile and desktop widths. No live API,
+Telegram account or database is used. Usual Node tests: `node --test tests/*.test.cjs`.
+
+Browser regression также проверяет inline-подтверждение удаления черновика, отмену кнопкой/Escape/«Назад» и отсутствие native JS dialog. Подробности: [локальный кандидат 19 декабря](../../docs/MEPHISTO_INLINE_DRAFT_CONFIRM_20261219.md).

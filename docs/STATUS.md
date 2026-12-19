@@ -1,3 +1,49 @@
+**19 декабря 2026, 21:09 МСК. Новый формат CAP в рабочем Мефисто.**
+После проверки владельцем тестовой версии установлен образ с правкой из `2d57b44`.
+Обновлён только `mephisto-web`. Для новых названий Lifetime даёт `cap 20 FTD`,
+Daily и Monthly сохраняют суффиксы `daily` и `monthly`, без лимита выводится `unlim`.
+Сохранённые тикеты и Калисто не менялись. [Проверка и откат](MEPHISTO_CAP_NAMING_RELEASE_20261219.md).
+
+**19 декабря 2026, 20:59 МСК. Формат CAP в тестовом Мефисто.**
+В @experementa1_bot для новых Destination выводятся `cap 20 FTD`, `cap 20 FTD daily`,
+`cap 20 FTD monthly` или `unlim`. Категория Lifetime в данных сохраняется.
+Проверены четыре варианта в запущенном приложении и сохранение на изолированной БД.
+Изменился только тестовый web. Рабочие боты остались на своих версиях.
+[Карта файлов и откат](MEPHISTO_CAP_NAMING_TEST_20261219.md).
+
+**19 декабря 2026, 12:55 МСК: исправление удаления черновиков выложено в Mephisto.**
+Владелец подтвердил Desktop-тест на staging. Обновлён только mephisto-web:
+inline-подтверждение вместо window.confirm, toast пропускает клики. 132 Node,
+health/HTTPS4assets/anonymous401 прошли; остальные18контейнеров без изменений.
+БД, права и environment сохранены. [Проверки и откат](MEPHISTO_DRAFT_DELETE_RELEASE_20261219.md).
+
+**19 декабря 2026: тестовый @experementa1_bot восстановлен на VM1000.**
+Mephisto, отдельные БД/сети/cookie, https://team-activity.wisd.me/test/;
+четыре test services running, доступ пока владельцу, два синтетических черновика.
+Правка удаления установлена только в тест; настоящий Telegram Desktop ждёт проверки.
+Production images/контейнеры/данные сохранены, добавлен отдельный Caddy route.
+Каталог — снимок; test AIO-sync и Explorer отключены.
+[Инструкция](TEST_ENVIRONMENT.md), [проверки и карта файлов](TEST_BOT_RESTORED_20261219.md).
+
+**19 декабря 2026: Mephisto, подтверждение удаления внутри формы подготовлено.**
+Только локальный frontend-кандидат: без native confirm, с отменой/Back/CAS.
+132 Node и две browser проверки прошли; реальный Telegram Desktop ещё не проверен.
+Последнее сообщение владельца пришло в plain intake, права в порядке.
+Production не менялся. [Кандидат, тесты и пересылки](MEPHISTO_INLINE_DRAFT_CONFIRM_20261219.md).
+
+**19 декабря 2026: Mephisto, длительная блокировка select пока не воспроизведена.**
+17 сценариев на рабочей статике с синтетикой: настоящее mouse раскрытие/AX
+подтверждены до/после mock-refresh, включая 23,5 с и focus/visibility.
+CSS-кандидат чинит только отдельный дефект уведомления. Production не менялся.
+[Доказательства, ограничения и следующий шаг](MEPHISTO_ADVERTISER_SELECT_20261219.md).
+
+**18 декабря 2026: Mephisto, перехват нажатий после удаления черновиков.**
+Подтверждён перехват клика всплывающим уведомлением на 3,2 с. CSS-кандидат
+подготовлен, 126 Node + browser regression прошли; неизменённая сборка
+проверку перехвата не проходит. Постоянная блокировка не воспроизведена.
+Production и реальные черновики не менялись.
+[Диагностика, карта файлов и проверки](MEPHISTO_DRAFT_DELETE_UI_20261218.md).
+
 **18December16:28Moscow: occupied-key fix DEPLOYED; Kalisto retry RUNNING.**
 Worker8807910071b0only,14othercontainers unchanged.319old bindings preserved;
 Mephisto142catalog/state/request unchanged and not queued. Next scheduled cycle

@@ -2,8 +2,9 @@
 > VM task-manager-test (1000), SSH task-manager-test/ubuntu/sudo.
 > Active Compose: /opt/team-activity-prod/compose.private.json (root0600).
 > Kalisto https://team-activity.wisd.me/kalisto/; Mephisto /mephisto/; analytics /lead/.
-> Test @experementa1_bot and its five services are STOPPED with data preserved.
-> Do not start the old test Compose: port8000 belongs to production.
+> Test restored 19 December2026: @experementa1_bot, /test/, DB task_manager_staging_20261219.
+> Four isolated test services; host8771, owner-only; no AIO sync/Explorer.
+> Do not start the archived port8000 configuration; see docs/TEST_ENVIRONMENT.md.
 > Source VPS172.105.249.196 retains independent utilities; its core/PG are stopped.
 > Operational map: deploy/corporate-prod/README.md and Explorer docs/TASK_MANAGER_PRODUCTION.md.
 
@@ -12,9 +13,9 @@
 ## Текущий тестовый стенд
 
 `@experementa1_bot` работает в корпоративном облаке на VM `task-manager-test`,
-профиль `mephisto`, Mini App https://task-manager-test.wisd.me/.
+профиль `mephisto`, Mini App https://team-activity.wisd.me/test/.
 SSH alias `task-manager-test`, user `ubuntu`; deployment `/opt/task-manager-test`,
-private Compose `compose.private.json`, БД `task_manager_staging_20261203`.
+private Compose `compose.private.json`, БД `task_manager_staging_20261219`, host port8771.
 Адреса, команды и восстановление: [TEST_ENVIRONMENT](docs/TEST_ENVIRONMENT.md).
 Прежний VPS выведен из тестового контура. Отдельная test analytics `@testmaniken_bot`
 сохранена архивом без запуска. Локальные compose-примеры ниже — отдельные ручные
@@ -69,7 +70,8 @@ Production-источник данных — PostgreSQL `activity_trial`, схе
 
 GitHub: https://github.com/Zavodnoi-bylon/integration-task-manager — remote `github`.
 GitLab: https://gtx.fuckenkraken.com/igamingtech/integration_task_manager — remote `gitlab`.
-Площадка публикации выбирается по запросу владельца. Для GitLab требуется VPN;
+По просьбе владельца каждый коммит проекта отправляем в `main` на GitHub через `github` и сверяем результат.
+В GitLab публикуем по отдельному запросу через VPN,
 публикуемая ветка — `main`. Remote `origin` исторически указывает на GitLab.
 Порядок проверки и отправки описан в `docs/GITLAB_PUBLICATION.md`.
 

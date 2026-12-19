@@ -1,102 +1,128 @@
-> Production switched on 3 December 2026, 19:45 Moscow.
-> VM task-manager-test (1000), SSH task-manager-test/ubuntu/sudo.
-> Active Compose: /opt/team-activity-prod/compose.private.json (root0600).
-> Kalisto https://team-activity.wisd.me/kalisto/; Mephisto /mephisto/; analytics /lead/.
-> Test @experementa1_bot and its five services are STOPPED with data preserved.
-> Do not start the old test Compose: port8000 belongs to production.
-> Source VPS172.105.249.196 retains independent utilities; its core/PG are stopped.
-> Operational map: deploy/corporate-prod/README.md and Explorer docs/TASK_MANAGER_PRODUCTION.md.
+# Тестовый Task Manager — проверено 19 декабря 2026
 
-# Тестовый Task Manager в корпоративном облаке
+Единственный действующий тестовый бот — **[@experementa1_bot](https://t.me/experementa1_bot)**.
+Он работает рядом с боевыми ботами на VM1000, в отдельном Compose, с отдельной БД.
+Открывать через `/start` и кнопку Mini App в меню бота. Текущий профиль — **Mephisto**.
+Доступ пока только у владельца. Старое сообщение о полном отключении стенда с 3 декабря
+заменено этой инструкцией; прежние данные сохранены отдельно.
 
-Актуальная эксплуатационная инструкция с 3 декабря 2026. Единственный тестовый
-вход Task Manager — **[@experementa1_bot](https://t.me/experementa1_bot)**,
-backend profile **`mephisto`**. Это отдельный от production стенд.
+## Адреса и изоляция
 
-## Адреса и файлы
-
-| Что | Текущее значение |
+| Объект | Действующее значение |
 |---|---|
-| Облако | `adtech-cloud.jioso.me` |
-| VM | `task-manager-test`, ID `1000`, Ubuntu 24.04 + Docker, 2 vCPU / 4 GiB / 40 GiB |
-| Mini App | `https://task-manager-test.wisd.me/` |
-| SSH alias | `task-manager-test` |
-| SSH hostname / пользователь | `vm-18ba25.wisd.me` / `ubuntu` |
-| Внутренний адрес VM | `10.77.1.10`; не использовать вместо публичного Mini App URL |
-| SSH config на ПК | `C:\Users\Судак\.ssh\config`; cloudflared ProxyCommand уже настроен |
-| Deployment root | `/opt/task-manager-test` |
-| Source | `/opt/task-manager-test/source` |
-| Private Compose и runtime env | `/opt/task-manager-test/compose.private.json`, поля `services.*.environment` |
+| VM / SSH alias | `task-manager-test` / VM1000, пользователь `ubuntu`, sudo |
+| Mini App | `https://team-activity.wisd.me/test/` |
+| Deployment | `/opt/task-manager-test` |
+| Private Compose | `/opt/task-manager-test/compose.private.json` |
 | Compose project | `corporate-task-manager-test` |
-| Сервисы | `postgres`, `web`, `bot`, `worker`, `advertiser-sync` |
-| Рабочая тестовая БД | `task_manager_staging_20261203`, schema `0020` на момент переноса |
-| PostgreSQL container | `corporate-task-manager-test-postgres-1`; host port не опубликован |
-| Архив для восстановления | `/opt/test-server-rescue/20261203`, проверенный `VERIFIED.json` |
+| Активные сервисы | `postgres`, `web`, `bot`, `worker` |
+| Web host port | `127.0.0.1:8771` → container `8000` |
+| БД | `task_manager_staging_20261219`, миграции до `0026` |
+| PostgreSQL | `corporate-task-manager-test-postgres-1`, host port не опубликован |
+| DB role | `task_manager_test_app`, ограниченные runtime-права, без superuser |
+| Cookie | `task_manager_test_session`, Path `/test`, Secure / HttpOnly |
+| Сети | отдельные `corporate-task-manager-test_database` и `_egress` |
+| Текущий release web | `/opt/task-manager-test/releases/20261219-cap-naming` |
+| Приватные квитанции и rollback | `/opt/task-manager-test/ops/revive-20261219` |
 
-Корень deployment и private Compose доступны через sudo; каталог 0700, private
-файлы 0600. Не печатать Compose/environment, DSN, ключи и токены в чат или Git.
-Отдельных активных `kalisto.env`/`mephisto.env` на этой VM для управления стендом нет:
-источник runtime-конфигурации — private Compose.
+Рабочие `activity_trial`, роли и allowlist production не подключены к тестовым
+приложениям. Из production взяты схема и справочники; реальные пользователи,
+задачи, комментарии и черновики не копировались. На момент smoke: 0 тикетов,
+два синтетических черновика для проверки удаления, outbox пуст. Эти количества
+могут измениться после пользовательских тестов; не сбрасывать их автоматически.
 
-## Подключение и безопасная проверка
+## Что включено
 
-С Windows, используя существующий конфиг:
+Создание задач и Destination, сохранение и восстановление черновиков, поиск,
+каталог рекламодателей, Telegram-вход и отдельные сессии. В web установлена
+подготовленная правка удаления: подтверждение внутри формы вместо системного
+диалога; неинтерактивное уведомление пропускает клики. Владелец подтвердил
+19 декабря на настоящем Telegram Desktop: после удаления список работает.
+По его разрешению тот же frontend применён только в production Mephisto.
+
+Каталог — проверенный снимок: Kalisto 200, Mephisto 143 записи на момент установки.
+Автоматической синхронизации рекламодателей нет: `advertiser-sync` исключён из
+активного Compose, старый остановленный контейнер имеет restart=no. Кнопка ручного
+обновления не подключена к отдельному AIO-потребителю. Для проверки самой синхронизации
+нужна отдельная настройка тестового consumer, без запуска старой копии sync.
+Explorer/«Сводка» отключены (`ANALYTICS_URL` пуст, `ANALYTICS_COMPACT_ENABLED=false`).
+Тестовый профиль нельзя выбирать из клиента. Проверки TA проводить на этом же
+боте после явной серверной перенастройки профиля; второй тестовый бот не запускать.
+Генерация оффера при пользовательском тесте использует настроенного провайдера;
+автономные модельные или AIO-запуски не добавлены.
+
+## Проверка состояния
+
+С ПК, с существующим SSH config:
 
 ```powershell
 ssh -F C:/Users/Судак/.ssh/config task-manager-test
 ```
-
-Если Cloudflare Access запросит вход, пройти корпоративную авторизацию. Не менять
-SSH hostname, ключ или бот-токен ради сбоя SSO. Проверять собственное соединение.
 
 На VM:
 
 ```bash
 sudo -n docker compose -f /opt/task-manager-test/compose.private.json config --quiet
 sudo -n docker compose -f /opt/task-manager-test/compose.private.json ps
-curl -fsS http://127.0.0.1:8000/healthz
+curl -fsS http://127.0.0.1:8771/healthz
+curl -fsS https://team-activity.wisd.me/test/healthz
 ```
 
-Ожидается `profile=mephisto`, пять running-сервисов, healthy у `postgres`, `web`
-и `worker`, отсутствие неожиданных перезапусков. Для открытия Mini App использовать
-кнопку в Telegram-боте: обычная вкладка сайта не заменяет Telegram-аутентификацию.
+Ожидаются четыре running-сервиса; postgres/web/worker healthy, bot работает
+в polling. Health возвращает `profile=mephisto`; API без Telegram-сессии — 401,
+неодобренный Telegram ID — 403. Обычная вкладка сайта не заменяет вход из Telegram.
+Не печатать private Compose, DSN, токены, cookies или тексты форм в Git/чат.
 
-## Обновления
+## Версии и порядок обновления
 
-Код готовить локально в
+Канонический исходник:
 `C:\Users\Судак\PycharmProjects\Integration_task_manager\integration-task-manager`.
-Перед обновлением сохранить конфигурацию/image и свежий дамп рабочей тестовой БД,
-проверить изменённый код, затем применять только затронутые сервисы этого Compose.
-Сохранить действующие роли, allowlist и разделение профилей. Одновременно может
-работать только один polling process с токеном `@experementa1_bot`.
+Исторический `/opt/task-manager-test/source` не является текущим release или
+автоматически обновляемым checkout.
 
-Путь `/opt/task-manager-test/source` — перенесённый тестовый snapshot, а не автоматически
-обновляющийся Git checkout. Перенос не включал обновление до production-кода:
-bot image `integration-task-manager:staging-mephisto-buyers-abf43b0`, web/worker
-`dest-bot-miniapp:staging-mephisto-buyers-abf43b0`, sync
-`integration-task-manager:20261120-kalisto-comments-0aac028`.
-Фактические версии перед новой операцией проверить заново.
+- Web `dest-bot-miniapp:test-20261219-cap-naming` включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
+  `dest-bot-miniapp:test-20261219-inline-confirm`. В основе была production-сборка
+  Mephisto плюс только `index.html`, `assets/app.js`, `assets/styles.css` правки удаления.
+- Bot: `integration-task-manager:test-20261219-safe-runtime`, актуальный tracked
+  канонический код. Только здесь зависимости обновлены до aiogram 3.34.0,
+  aiohttp 3.14.4, python-dotenv 1.2.4; production core не пересобирался.
+- Worker: сохранён production-образ outbox-worker без изменений.
 
-Production Kalisto/Mephisto — отдельная площадка. Работа над этим тестовым стендом
-сама по себе не означает обновление production. `@testmaniken_bot` — отдельная
-тестовая аналитика: по решению владельца сохранена только архивом, здесь не запущена.
+Сначала локальная проверка, затем только нужный test service, затем проверка
+в Telegram. Сохранять текущие image/config и свежий дамп именно тестовой БД перед
+её изменением. Производственное продвижение — в пределах отдельной фактической
+авторизации владельца. Один токен — один polling process. Не использовать порт8000
+на хосте и не поднимать старый Compose из архива: там production.
 
-## БД и восстановление
+Тестовая БД живёт в сохранённом PG volume `corporate-task-manager-test_postgres-data`.
+Старые БД и `/opt/test-server-rescue/20261203` сохранены, но это исторические данные,
+а не текущая база. Отдельный S3 backup этой новой тестовой БД не настраивался;
+не считать production S3 backup её резервной копией. `@testmaniken_bot` архивный,
+не запускать. Прежний тестовый VPS не нужен для работы или отката.
 
-Приложения используют **`task_manager_staging_20261203`**. Сохранённая репетиционная
-БД `task_manager_staging` и начальный `POSTGRES_DB` PG-контейнера не определяют
-текущую БД приложений. Не подменять её production-БД `activity_trial`.
+## Proxy и откат
 
-Все 11 прежних тестовых тикетов сохранены с профилем Kalisto. Активный тестовый бот
-работает с Mephisto, где на момент переноса было 0 тикетов. Не менять `profile_key`
-или авторов ради отображения старых тестов в другом профиле.
+В существующий `/opt/team-activity-prod/Caddyfile` добавлен только `/test/` route
+на 127.0.0.1:8771. Конфигурация проверена и применена без пересоздания Caddy.
+На этой VM Caddy 2.11.7 с выключенным admin API: штатный reload через API недоступен.
+Для текущего процесса, запущенного `caddy run --config ... --adapter caddyfile`,
+применён документированный SIGUSR1; перед будущим использованием проверить версию
+и способ запуска. Bind-mounted Caddyfile редактировать на месте, сохраняя inode.
 
-Для восстановления использовать свежий backup облачного deployment и проверенный
-архив `/opt/test-server-rescue/20261203`: источники, configs, images, роли и дампы.
-SHA256 всех 10 payload files совпали; обе БД восстановлены проверочно, count/hash
-27 таблиц совпали. Исторический backup старого ПК сохранён зашифрованным без
-расшифровки. Ночные VM backups включены.
+Откат теста: остановить только test `bot worker web`, сохранить БД/volume; при
+необходимости убрать только `/test/` route и восстановить тестовое меню из приватной
+копии. Перед откатом общего Caddyfile проверить чужие изменения. Не восстанавливать
+production БД, не перезапускать боевых ботов и не поднимать старую конфигурацию8000.
 
-Прежний VPS выведен из тестового контура: его доступность, IP, SSH aliases,
-каталоги, quick tunnels и старые контейнеры не являются частью текущего запуска
-или обязательным способом отката. Возвращать бота на прежнюю площадку не нужно.
+## Карта файлов
+
+| Назначение | Файл |
+|---|---|
+| Эксплуатация | этот документ |
+| Квитанция развёртывания | [TEST_BOT_RESTORED_20261219](TEST_BOT_RESTORED_20261219.md) |
+| Формат CAP и проверка web | `releases/20261219-cap-naming/{image,CHECKED.json,STAGED.json}` |
+| Сборка и проверенная статика | `releases/20261219-inline-confirm/{Dockerfile,Dockerfile.bot,MANIFEST.json,web,code}` на VM |
+| Текущая конфигурация | private `compose.private.json` на VM |
+| Проверки/rollback | private `ops/revive-20261219/{VERIFIED.json,SMOKE_VERIFIED.json,Caddyfile.before.private,compose.before.private.json}` |
+
+История прежнего стенда: [TEST_ENVIRONMENT_20261203.md](TEST_ENVIRONMENT_20261203.md).
