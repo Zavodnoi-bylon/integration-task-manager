@@ -53,6 +53,8 @@ HTTP повторяется перед последующими изменени
 
 ## Карта файлов и проверок
 
+Проверка кликов после удаления и CSS уведомлений: [MEPHISTO_DRAFT_DELETE_UI_20261218](MEPHISTO_DRAFT_DELETE_UI_20261218.md).
+
 - dto.py: DestinationFormState, FormDraftSaveInput, DraftFormUpdateInput.
 - canonical.py: создание/обновление, private actor/profile scope, locks/CAS/retry.
 - api.py/gateway.py: authenticated/CSRF endpoints, общий submit с пустым body у TA.

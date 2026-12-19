@@ -47,6 +47,7 @@
   let resumePending = null;
   let resumeNeeded = false;
   let draftMutationPending = false;
+  let draftDeleteTarget = null;
   let draftConflict = false;
   let draftRequest = 0;
   const messageDrafts = new Map();
@@ -311,9 +312,15 @@
       }
     });
     $("#draft-submit").addEventListener("click", submitCurrentDraft);
-    $("#draft-delete").addEventListener("click", deleteCurrentDraft);
-    $("#draft-close").addEventListener("click", closeDraft);
-    $("#draft-dialog").addEventListener("cancel", (event) => { event.preventDefault(); closeDraft(); });
+    $("#draft-delete").addEventListener("click", requestDraftDeletion);
+    $("#draft-delete-confirm").addEventListener("click", deleteCurrentDraft);
+    $("#draft-delete-cancel").addEventListener("click", cancelDraftDeletion);
+    $("#draft-close").addEventListener("click", () => { if (draftDeleteTarget !== null) cancelDraftDeletion(); else closeDraft(); });
+    $("#draft-dialog").addEventListener("cancel", (event) => {
+      event.preventDefault();
+      if (draftDeleteTarget !== null) cancelDraftDeletion();
+      else closeDraft();
+    });
     $("#important-comment-history").addEventListener("change", (event) => useImportantComment(event, "#important-comment"));
     $("#draft-important-comment-history").addEventListener("change", (event) => useImportantComment(event, "#draft-important-comment"));
     $("#draft-form").addEventListener("input", clearFieldError);
@@ -452,7 +459,7 @@
     if ($("#geo-confirm-dialog")?.open) { $("#geo-confirm-dialog").close("cancel"); return; }
     if ($("#rate-confirm-dialog")?.open) { $("#rate-confirm-dialog").close("cancel"); return; }
     if ($("#draft-inspection-dialog")?.open) { draftInspector?.back(); return; }
-    if ($("#draft-dialog")?.open) { closeDraft(); return; }
+    if ($("#draft-dialog")?.open) { if (draftDeleteTarget !== null) cancelDraftDeletion(); else closeDraft(); return; }
     if ($("#ticket-delete-dialog")?.open) {
       $("#ticket-delete-dialog").close("cancel");
       return;
@@ -1505,6 +1512,7 @@
       });
       if (request !== draftRequest) return;
       state.currentDraft = draft;
+      clearDraftDeletion();
       $("#draft-title").textContent = `Черновик #${draft.draft_id}`;
       $("#draft-comment").value = draft.client_comment || "";
       $("#draft-important-comment").value = draft.important_comment || "";
@@ -1603,6 +1611,7 @@
       finally { $("#draft-form").inert = false; }
     }
     draftRequest += 1;
+    clearDraftDeletion();
     $("#draft-dialog").close();
     state.currentDraft = null;
     state.namingManual.draft = false;
@@ -1718,7 +1727,7 @@
   }
 
   async function saveCurrentDraft() {
-    if (!state.currentDraft || draftMutationPending || draftConflict) return;
+    if (!state.currentDraft || draftMutationPending || draftConflict || draftDeleteTarget !== null) return;
     if ($("input[name='draft-ticket-type']:checked")?.value === "destination") {
       watchDestinationForm("draft");
       try { await formSaves.draft?.flush(); toast("Черновик сохранён"); await loadDrafts(); }
@@ -1737,7 +1746,7 @@
   }
 
   async function submitCurrentDraft() {
-    if (!state.currentDraft || draftMutationPending || draftConflict) return;
+    if (!state.currentDraft || draftMutationPending || draftConflict || draftDeleteTarget !== null) return;
     const draftId = state.currentDraft.draft_id;
     clearFormErrors($("#draft-form"));
     showSubmitError("draft", "");
@@ -1769,12 +1778,33 @@
     finally { draftMutationPending = false; $("#draft-form").inert = false; setDraftButtons(draftConflict); }
   }
 
+  function requestDraftDeletion() {
+    if (!state.currentDraft || draftMutationPending || draftConflict || draftDeleteTarget !== null) return;
+    draftDeleteTarget = state.currentDraft.draft_id;
+    $("#draft-delete-confirmation").classList.remove("hidden");
+    setDraftButtons(true);
+    $("#draft-delete-cancel").focus();
+  }
+
+  function clearDraftDeletion() {
+    draftDeleteTarget = null;
+    $("#draft-delete-confirmation").classList.add("hidden");
+    setDraftButtons(draftMutationPending || draftConflict);
+  }
+
+  function cancelDraftDeletion() {
+    if (draftMutationPending) return;
+    clearDraftDeletion();
+    if ($("#draft-dialog").open) $("#draft-delete").focus();
+  }
+
   async function deleteCurrentDraft() {
-    if (!state.currentDraft || draftMutationPending || draftConflict || !window.confirm("Удалить этот черновик?")) return;
-    const id = state.currentDraft.draft_id;
-    try { await formSaves.draft?.flush(); } catch (error) { toast(error.message); return; }
+    if (!state.currentDraft || draftMutationPending || draftConflict || draftDeleteTarget !== state.currentDraft.draft_id) return;
+    const id = draftDeleteTarget;
     draftMutationPending = true; setDraftButtons(true);
     try {
+      await formSaves.draft?.flush();
+      if (state.currentDraft?.draft_id !== id) return;
       await api(`/api/drafts/${id}`, { method: "DELETE", body: { expected_version: state.currentDraft.version } });
       if (state.currentDraft?.draft_id !== id) return;
       await formSaves.draft?.discard(); formSaves.draft = null;
@@ -1782,11 +1812,13 @@
       toast("Черновик удалён");
       await loadDrafts();
     } catch (error) { if (error.code === "draft_conflict") showDraftConflict(); toast(error.message); }
-    finally { draftMutationPending = false; setDraftButtons(draftConflict); }
+    finally { draftMutationPending = false; clearDraftDeletion(); }
   }
 
   function setDraftButtons(disabled) {
-    for (const name of ["save", "submit", "delete"]) $("#draft-"+name).disabled = disabled;
+    for (const name of ["save", "submit", "delete"]) $("#draft-"+name).disabled = disabled || draftDeleteTarget !== null;
+    $("#draft-delete-confirm").disabled = draftMutationPending || draftConflict;
+    $("#draft-delete-cancel").disabled = draftMutationPending;
   }
 
   function showDraftConflict(unavailable = false) {

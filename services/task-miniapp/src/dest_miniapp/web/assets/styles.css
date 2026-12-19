@@ -358,7 +358,7 @@ button:disabled { opacity: .5; cursor: wait; }
 .state-icon { display: grid; width: 54px; height: 54px; place-items: center; border-radius: 50%; color: var(--danger); background: #382123; font-size: 28px; font-weight: 800; }
 .spinner { width: 42px; height: 42px; border: 3px solid #33363b; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 .empty { padding: 42px 20px; border: 1px dashed #35383e; border-radius: var(--radius); color: var(--muted); text-align: center; }
-.toast { position: fixed; z-index: 30; right: 20px; bottom: 92px; left: 20px; max-width: 600px; margin: auto; padding: 13px 16px; border: 1px solid #3d4147; border-radius: 13px; background: #24262b; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+.toast { pointer-events: none; position: fixed; z-index: 30; right: 20px; bottom: 92px; left: 20px; max-width: 600px; margin: auto; padding: 13px 16px; border: 1px solid #3d4147; border-radius: 13px; background: #24262b; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
 [aria-invalid="true"] { border-color: #ff6b35 !important; box-shadow: 0 0 0 1px rgba(255,107,53,.45); }
 
 dialog { width: min(calc(100% - 32px), 520px); max-width: calc(100% - 32px); padding: 20px; overflow-x: hidden; border: 1px solid #36393f; border-radius: var(--radius); color: var(--text); background: var(--surface); }
