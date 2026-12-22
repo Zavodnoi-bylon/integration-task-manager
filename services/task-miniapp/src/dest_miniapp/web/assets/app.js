@@ -789,12 +789,16 @@
     const field = button.dataset.copyField;
     if (!Number.isInteger(index) || index < 0 || !["naming", "url"].includes(field)) return;
     const value = ticket.destination_results?.[index]?.[field];
+    return copyField(button, value, field === "naming" ? "Нейминг скопирован" : "Ссылка скопирована");
+  }
+
+  async function copyField(button, value, confirmation) {
     if (typeof value !== "string" || !value || button.disabled) return;
     button.disabled = true;
     try {
       // Read the original complete value, never visually wrapped DOM text.
       await writeClipboard(value);
-      toast(field === "naming" ? "Нейминг скопирован" : "Ссылка скопирована");
+      toast(confirmation);
     } catch (_) {
       toast("Не удалось скопировать. Выделите текст и скопируйте вручную.");
     } finally { button.disabled = false; }
@@ -2125,11 +2129,27 @@
   async function showPostback(button) {
     const target = button.parentElement.querySelector(".template");
     if (target.textContent) return target.classList.toggle("hidden");
+    if (button.disabled) return;
+    button.disabled = true;
     try {
       const item = await api(`/api/postbacks/${encodeURIComponent(button.dataset.postback)}`);
-      target.textContent = item.template;
+      // Only standalone URLs are postbacks. Keep instructions as plain text.
+      const parts = item.template.split(/^[ \t]*(https?:\/\/\S+)[ \t]*$/gim);
+      target.replaceChildren(...parts.map((part, index) => {
+        if (index % 2 === 0) return part;
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "destination-copy";
+        copy.textContent = part;
+        copy.title = "Скопировать постбэк";
+        const label = parts[index - 1].trimEnd().split("\n").pop().trim();
+        copy.setAttribute("aria-label", label ? copy.title + " " + label : copy.title);
+        copy.addEventListener("click", () => copyField(copy, part, "Постбэк скопирован"));
+        return copy;
+      }));
       target.classList.remove("hidden");
     } catch (error) { toast(error.message); }
+    finally { button.disabled = false; }
   }
 
   function toggleCreateType() {

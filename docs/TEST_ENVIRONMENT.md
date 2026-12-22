@@ -1,4 +1,4 @@
-# Тестовый Task Manager — проверено 19 декабря 2026
+# Тестовый Task Manager — проверено 22 декабря 2026
 
 Единственный действующий тестовый бот — **[@experementa1_bot](https://t.me/experementa1_bot)**.
 Он работает рядом с боевыми ботами на VM1000, в отдельном Compose, с отдельной БД.
@@ -22,7 +22,7 @@
 | DB role | `task_manager_test_app`, ограниченные runtime-права, без superuser |
 | Cookie | `task_manager_test_session`, Path `/test`, Secure / HttpOnly |
 | Сети | отдельные `corporate-task-manager-test_database` и `_egress` |
-| Текущий release web | `/opt/task-manager-test/releases/20261219-cap-naming` |
+| Текущий release web | `/opt/task-manager-test/releases/20261222-postback-copy` |
 | Приватные квитанции и rollback | `/opt/task-manager-test/ops/revive-20261219` |
 
 Рабочие `activity_trial`, роли и allowlist production не подключены к тестовым
@@ -80,7 +80,8 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 Исторический `/opt/task-manager-test/source` не является текущим release или
 автоматически обновляемым checkout.
 
-- Web `dest-bot-miniapp:test-20261219-cap-naming` включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
+- Web `dest-bot-miniapp:test-20261222-postback-copy` основан на образе
+  `dest-bot-miniapp:test-20261219-cap-naming`, который включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
   `dest-bot-miniapp:test-20261219-inline-confirm`. В основе была production-сборка
   Mephisto плюс только `index.html`, `assets/app.js`, `assets/styles.css` правки удаления.
 - Bot: `integration-task-manager:test-20261219-safe-runtime`, актуальный tracked
@@ -114,12 +115,34 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 копии. Перед откатом общего Caddyfile проверить чужие изменения. Не восстанавливать
 production БД, не перезапускать боевых ботов и не поднимать старую конфигурацию8000.
 
+## Копирование постбэков
+
+22 декабря 2026 года на VM1000 обновлён только тестовый web, профиль Mephisto.
+Клик по адресу в шаблоне копирует URL целиком. Инструкции и имена событий
+остаются обычным текстом. В случае ошибки можно выделить ссылку вручную.
+
+В репозитории Task Manager под `services/task-miniapp/` задействованы
+`src/dest_miniapp/web/assets/app.js`, `src/dest_miniapp/web/assets/styles.css`
+и `tests/postback_copy.test.cjs`. Шаблоны, API и доступы не менялись.
+
+- 135 тестов Node и 24 теста Python прошли. В изолированном Chromium проверены
+  все 11 ссылок в трёх шаблонах на ширинах 320, 390 и 800 пикселей.
+  Буфер обмена подменён в тесте, сетевых переходов по ссылкам не было.
+- Тестовая страница и проверка состояния вернули HTTP 200, оба файла
+  совпали с проверенной сборкой по SHA-256. Без сессии API постбэков вернул 401.
+  Остальные 18 запущенных контейнеров не изменились. Проверка в Telegram
+  пользователем и выпуск на рабочие профили остаются отдельными шагами.
+- Для отката этой версии достаточно вернуть прежний образ
+  `dest-bot-miniapp:test-20261219-cap-naming` только сервису web тестового
+  проекта. Сверить конфигурацию с закрытой копией в каталоге выпуска.
+
 ## Карта файлов
 
 | Назначение | Файл |
 |---|---|
 | Эксплуатация | этот документ |
 | Квитанция развёртывания | [TEST_BOT_RESTORED_20261219](TEST_BOT_RESTORED_20261219.md) |
+| Копирование постбэков и откат | `releases/20261222-postback-copy/{image,VERIFIED.json,before.private.json}` на VM |
 | Формат CAP и проверка web | `releases/20261219-cap-naming/{image,CHECKED.json,STAGED.json}` |
 | Сборка и проверенная статика | `releases/20261219-inline-confirm/{Dockerfile,Dockerfile.bot,MANIFEST.json,web,code}` на VM |
 | Текущая конфигурация | private `compose.private.json` на VM |
