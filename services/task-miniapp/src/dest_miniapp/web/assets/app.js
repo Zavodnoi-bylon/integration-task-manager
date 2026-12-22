@@ -2057,7 +2057,11 @@
     list.innerHTML = '<div class="empty">Загрузка…</div>';
     try {
       const items = await api("/api/postbacks");
-      list.innerHTML = items.length ? items.map((item) => `<div class="tool-item"><button data-postback="${escapeAttr(item.key)}">${escapeHtml(item.name)} <span class="chevron">›</span></button><pre class="template hidden"></pre></div>`).join("") : '<div class="empty">Шаблонов пока нет.</div>';
+      list.innerHTML = items.length ? items.map((item) => `
+        <div class="tool-item">
+          <button type="button" data-postback="${escapeAttr(item.key)}" aria-expanded="false">${escapeHtml(item.name)} <span class="chevron">›</span></button>
+          <button type="button" class="template destination-copy hidden" aria-label="Скопировать всё сообщение — ${escapeAttr(item.name)}"><span class="template-copy-label">Скопировать всё сообщение</span><span class="template-body"></span></button>
+        </div>`).join("") : '<div class="empty">Шаблонов пока нет.</div>';
       $$('[data-postback]').forEach((button) => button.addEventListener("click", () => showPostback(button)));
     } catch (error) { list.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
   }
@@ -2127,29 +2131,23 @@
   }
 
   async function showPostback(button) {
-    const target = button.parentElement.querySelector(".template");
-    if (target.textContent) return target.classList.toggle("hidden");
     if (button.disabled) return;
-    button.disabled = true;
-    try {
-      const item = await api(`/api/postbacks/${encodeURIComponent(button.dataset.postback)}`);
-      // Only standalone URLs are postbacks. Keep instructions as plain text.
-      const parts = item.template.split(/^[ \t]*(https?:\/\/\S+)[ \t]*$/gim);
-      target.replaceChildren(...parts.map((part, index) => {
-        if (index % 2 === 0) return part;
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "destination-copy";
-        copy.textContent = part;
-        copy.title = "Скопировать постбэк";
-        const label = parts[index - 1].trimEnd().split("\n").pop().trim();
-        copy.setAttribute("aria-label", label ? copy.title + " " + label : copy.title);
-        copy.addEventListener("click", () => copyField(copy, part, "Постбэк скопирован"));
-        return copy;
-      }));
-      target.classList.remove("hidden");
-    } catch (error) { toast(error.message); }
-    finally { button.disabled = false; }
+    const target = button.parentElement.querySelector(".template");
+    const body = target.querySelector(".template-body");
+    if (!body.textContent) {
+      button.disabled = true;
+      try {
+        const {template} = await api(`/api/postbacks/${encodeURIComponent(button.dataset.postback)}`);
+        if (typeof template !== "string" || !template.trim()) throw new Error("Шаблон пуст.");
+        body.textContent = template;
+        target.addEventListener("click", () => copyField(target, template, "Сообщение скопировано"));
+      } catch (error) {
+        toast(error.message);
+        return;
+      } finally { button.disabled = false; }
+    }
+    const hidden = target.classList.toggle("hidden");
+    button.setAttribute("aria-expanded", String(!hidden));
   }
 
   function toggleCreateType() {

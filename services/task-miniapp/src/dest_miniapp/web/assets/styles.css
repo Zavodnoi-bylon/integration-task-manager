@@ -228,9 +228,9 @@ button:disabled { opacity: .5; cursor: wait; }
 .advertiser-tail-status { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 #advertiser-tail-hint { color: var(--muted); }
 .tool-item { min-width: 0; max-width: 100%; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; background: #101113; }
-.tool-item > button { width: 100%; border: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
-.template .destination-copy { display: inline-block; vertical-align: top; }
-.template { margin: 10px 0 0; color: #c9ccd1; white-space: pre-wrap; word-break: break-word; }
+.tool-item > [data-postback] { width: 100%; border: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
+.template.destination-copy { margin-top: 10px; padding: 12px; font-size: 14px; line-height: 1.45; color: #c9ccd1; }
+.template-copy-label { display: block; margin-bottom: 10px; font-weight: 700; color: var(--accent); }
 .faq-list { display: grid; gap: 8px; }
 .faq-item { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #101113; }
 .faq-item summary { padding: 13px 14px; font-weight: 700; cursor: pointer; list-style-position: inside; }
