@@ -89,6 +89,28 @@ class OfferTests(unittest.IsolatedAsyncioTestCase):
         validate_plan(plan, advertiser, False)
         self.assertEqual(r.naming, original + " | Wheel2")
 
+    async def test_explicit_brand_survives_model_omission_or_advertiser_copy(self):
+        self.data["body"] = "Brand: Betarino\nHU 120 EUR"
+        for product in ("", "Agency"):
+            result = await self.preview(
+                [{**row(), "product": product, "label": "ленд №1"}]
+            )
+            self.assertEqual(
+                result["plan"].rows[0].naming,
+                "Agency | Betarino | FB | Slots | HU | 120€ | unlim",
+            )
+
+    async def test_no_implicit_brand_override_in_other_offers(self):
+        for body, comment, product in (
+            ("HU 120 EUR", "", ""),
+            ("Brand: First\nBrand: Second\nHU 120 EUR", "", ""),
+            ("Brand: First\nHU 120 EUR", "Оставь название рекламодателя", "Agency"),
+            ("Brand: First\nHU 120 EUR", "", "Named product"),
+        ):
+            self.data.update(body=body, comment=comment)
+            result = await self.preview([{**row(), "product": product}])
+            self.assertEqual(result["plan"].rows[0].product, product or "Agency")
+
     async def test_one_link_ten_geos_header_currency(self):
         pairs = {
             "HU": 120,

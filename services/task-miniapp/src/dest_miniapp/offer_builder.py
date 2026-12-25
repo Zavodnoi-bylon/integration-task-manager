@@ -161,7 +161,8 @@ PROMPT = """Разбери оффер на отдельные десты. Отв
 пустую строку. Если CAP задан в форме, используй его. Если CAP в тексте без периода,
 используй lifetime. Неизвестные поля оставляй пустыми. При no_rate ставку и валюту
 оставь пустыми. При multigeo ставь MULTIGEO, если ставки различаются, запроси уточнение.
-Источник, подход, продукт указывай только если есть в тексте. Не пиши 'не указано'."""
+Источник, подход, продукт указывай только если есть в тексте. Строка «Brand: X»
+задаёт product=X для этого бренда, даже если рекламодатель другой. Не пиши 'не указано'."""
 
 
 _URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
@@ -186,6 +187,25 @@ def _landing_label(value: str, link: int) -> str:
         return ""
     cleaned, count = _LANDING_REFERENCE.subn("", value)
     return cleaned.strip(" \t:–—-·,") if count else value
+
+
+_BRAND_LINE = re.compile(
+    r"(?im)^[ \t]*(?:brand|бренд|product|продукт)[ \t]*:[ \t]*(.+?)\s*$"
+)
+
+
+def _single_brand(body, comment, rows, advertiser):
+    """Recover only an unambiguous labelled brand when the model fell back to the advertiser."""
+    if comment:
+        return ""
+    labels = _BRAND_LINE.findall(body)
+    if len(labels) != 1:
+        return ""
+    name = labels[0].strip()
+    if not re.fullmatch(r"[\w][\w .’'&-]{0,127}", name) or " & " in name:
+        return ""
+    allowed = {"", advertiser.casefold(), name.casefold()}
+    return name if all(r.product.casefold() in allowed for r in rows) else ""
 
 
 def _links(links):
@@ -450,6 +470,7 @@ async def preview_offer(request, catalog, model):
         raise OfferIssue(
             "У стран разные ставки. Снимите «Мультигео», чтобы создать отдельные десты."
         )
+    brand = _single_brand(body, comment, extraction.rows, adv.name)
     label_evidence = _LANDING_REFERENCE.sub("", terms).casefold()
     rows = []
     for i, raw in enumerate(extraction.rows, 1):
@@ -471,6 +492,8 @@ async def preview_offer(request, catalog, model):
                     f"Уточните GEO для ленда №{row.link}. Укажите код страны в комментарии."
                 )
             row.geo = ", ".join(geo_codes)
+        if brand and (not row.product or row.product.casefold() == adv.name.casefold()):
+            row.product = brand
         row.product = row.product or adv.name
         row.source = pref.source if pref.source_override else row.source or pref.source
         row.approach = (
