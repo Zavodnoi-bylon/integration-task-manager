@@ -148,7 +148,11 @@ PROMPT = """Разбери оффер на отдельные десты. Отв
 отдельная строка на каждую страну, даже с совпадающей ставкой. Валюта может стоять
 один раз над списком. Не путай ставку с номером, CAP, депозитом или KPI.
 Не перемножай списки без явного указания. Когда страна и ставка общие для нескольких
-лендов, создай по строке на каждый нужный ленд. Сохрани метки лендингов в label.
+лендов, создай по строке на каждый нужный ленд.
+[ленд №1], [ленд №2] и т. п. — служебные ссылки на поле link. Никогда не копируй
+их или их номера в label и другие текстовые поля. В label дословно перенеси только
+явно указанное название лендинга (например REG, Wheel, Wheel2). Если названия нет,
+верни label="" независимо от числа лендингов. Не придумывай названия.
 Не выдумывай данные. Если непонятно, как распределить ставки, CAP, ссылки, или
 есть противоречие, верни rows=[] и один конкретный вопрос на русском в question.
 Если ссылка исключена пояснением, не используй её. Не теряй остальные страны.
@@ -167,6 +171,21 @@ _MATRIX = re.compile(
 )
 _NUM = re.compile(r"(?<![\d.,])\d+(?:[.,]\d+)?(?!\d)")
 _CURRENCY = {"€": "EUR", "$": "USD", "₽": "RUB", "£": "GBP"}
+
+
+# A link reference is routing information, not a public landing name.
+_LANDING_REFERENCE = re.compile(
+    r"(?<!\w)[\[(]?\s*(?:ленд(?:инг)?|ссылка|landing(?:\s+page)?|link|url)"
+    r"\s*[-_:]?\s*(?:№|#|no\.?)?\s*\d{1,4}(?!\w)(?:\s*[\])])?",
+    re.IGNORECASE,
+)
+
+
+def _landing_label(value: str, link: int) -> str:
+    if value == str(link) or re.fullmatch(r"[\[(]?\s*[№#]\s*\d{1,4}\s*[\])]?", value):
+        return ""
+    cleaned, count = _LANDING_REFERENCE.subn("", value)
+    return cleaned.strip(" \t:–—-·,") if count else value
 
 
 def _links(links):
@@ -267,6 +286,7 @@ def _render(row, name, number, no_rate):
         row.rate = _money(row.rate)
     else:
         row.rate = row.currency = ""
+    row.label = _landing_label(row.label, row.link)
     cap = _cap(row)
     if cap == "uncap":
         row.cap = ""
@@ -292,6 +312,11 @@ def _render(row, name, number, no_rate):
         )[0].naming
     except ValueError:
         raise OfferIssue(f"Дест №{number}. Проверьте поля нейминга.") from None
+    if row.manual_name:
+        base, sep, last = row.manual_name.rpartition("|")
+        label = _landing_label(last.strip(), row.link)
+        if sep and base.strip() and label != last.strip():
+            row.manual_name = base.rstrip() + (" | " + label if label else "")
     row.naming = row.manual_name or name_auto
     if len(row.naming) > 256 or re.search(r"[\x00-\x1f]|://", row.naming):
         raise OfferIssue(
@@ -425,9 +450,13 @@ async def preview_offer(request, catalog, model):
         raise OfferIssue(
             "У стран разные ставки. Снимите «Мультигео», чтобы создать отдельные десты."
         )
+    label_evidence = _LANDING_REFERENCE.sub("", terms).casefold()
     rows = []
     for i, raw in enumerate(extraction.rows, 1):
         row = Row(id=i, **raw.model_dump())
+        row.label = _landing_label(row.label, row.link)
+        if row.label and row.label.casefold() not in label_evidence:
+            row.label = ""
         if not pref.multigeo:
             geo_codes = re.split(r"[,/ +]+", row.geo.upper().strip())
             if not all(

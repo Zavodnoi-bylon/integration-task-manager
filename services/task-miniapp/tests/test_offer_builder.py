@@ -36,6 +36,59 @@ class OfferTests(unittest.IsolatedAsyncioTestCase):
         )
         return await preview_offer(OfferInput(**self.data), self.catalog, self.model)
 
+    async def test_link_references_are_never_landing_names(self):
+        for marker in (
+            "ленд №1",
+            "[ленд №1]",
+            "Ленд 1",
+            "Landing #1",
+            "№1",
+            "1",
+            "Link 1",
+            "Лендинг 1",
+            "выдуманная метка",
+        ):
+            with self.subTest(marker=marker):
+                plan = (await self.preview([row(label=marker)]))["plan"]
+                self.assertEqual(plan.rows[0].label, "")
+                self.assertTrue(plan.rows[0].naming.endswith(" | unlim"))
+                self.assertEqual(plan.rows[0].link, 1)
+
+    async def test_real_labels_and_numbered_links_survive_together(self):
+        self.data.update(
+            body="HU 120 EUR\nREG " + self.url + "\nWheel2 https://example.test/b",
+            comment="Ленд №1 — REG, ленд №3 — Wheel2",
+        )
+        self.data["links"].append({"id": 3, "url": "https://example.test/b"})
+        plan = (
+            await self.preview(
+                [row(label="REG [ленд №1]"), row(3, label="Ленд №3 — Wheel2")]
+            )
+        )["plan"]
+        self.assertEqual(
+            [(r.link, r.label) for r in plan.rows], [(1, "REG"), (3, "Wheel2")]
+        )
+        self.assertTrue(plan.rows[1].naming.endswith(" | unlim | Wheel2"))
+
+    async def test_check_and_submit_strip_stale_number_but_keep_user_label(self):
+        from dest_miniapp.offer_builder import validate_plan
+
+        result = await self.preview([row()])
+        plan = result["plan"]
+        advertiser = self.catalog.resolve.return_value
+        r = plan.rows[0]
+        original = r.naming
+        r.label = "[ленд №1]"
+        r.manual_name = original + " | ленд №1"
+        validate_plan(plan, advertiser, False, preview=True)
+        self.assertEqual(r.naming, original)
+        self.assertEqual(r.label, "")
+        r.manual_name = ""
+        r.label = "Wheel2"
+        validate_plan(plan, advertiser, False, preview=True)
+        validate_plan(plan, advertiser, False)
+        self.assertEqual(r.naming, original + " | Wheel2")
+
     async def test_one_link_ten_geos_header_currency(self):
         pairs = {
             "HU": 120,
@@ -55,7 +108,7 @@ class OfferTests(unittest.IsolatedAsyncioTestCase):
             + "\n"
             + self.url
         )
-        rows = [row(geo=g, rate=r) for g, r in pairs.items()]
+        rows = [row(geo=g, rate=r, label="ленд №1") for g, r in pairs.items()]
         result = await self.preview(rows)
         self.assertEqual(len(result["plan"].rows), 10)
         for item, (g, r) in zip(result["plan"].rows, pairs.items(), strict=True):
