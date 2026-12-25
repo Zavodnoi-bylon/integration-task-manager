@@ -303,6 +303,7 @@ class PostgresMiniAppGateway:
             # Match the same visible title as _summary(), including Destination naming.
             search_clause = """
                 strpos(lower(COALESCE(
+                    NULLIF(t.metadata->'current_destinations'->0->>'naming', ''),
                     NULLIF((SELECT r.naming FROM ticketing.destination_results r
                         WHERE r.ticket_id=t.ticket_id AND r.profile_key=t.profile_key
                         ORDER BY r.result_order LIMIT 1), ''),
@@ -531,6 +532,8 @@ class PostgresMiniAppGateway:
             "can_post_message": not read_only,
             "conversation": public,
             "url_parameter_instructions": row.get("url_parameter_instructions") or [],
+            "offer_number": row.get("offer_number"),
+            "cap_groups": row.get("cap_groups") or {},
         }
         if not actor.is_staff:
             return ClientTicketDetail.model_validate(base)
@@ -1097,6 +1100,8 @@ _SUMMARY_SQL = """
 SELECT t.ticket_id,t.ticket_number,t.status_code,t.ticket_type_code,t.title,t.description,
        t.important_comment,t.new_advertiser,
        t.metadata->'url_parameter_instructions' AS url_parameter_instructions,
+       (t.metadata->'offer_revision'->>'number')::int AS offer_number,
+       t.metadata->'offer_revision'->'groups' AS cap_groups,
        t.created_at,t.updated_at,t.closed_at,requester.telegram_user_id
        AS requester_telegram_id,
        requester.display_name AS requester_display_name,
@@ -1105,7 +1110,7 @@ SELECT t.ticket_id,t.ticket_number,t.status_code,t.ticket_type_code,t.title,t.de
            WHERE buying.ticket_id=t.ticket_id
              AND buying.profile_key=t.profile_key
        ) AS issued_to_buying,
-       COALESCE((
+       COALESCE(t.metadata->'current_destinations', (
            SELECT jsonb_agg(
                jsonb_build_object('naming',r.naming,'url',r.destination_url)
                ORDER BY r.result_order

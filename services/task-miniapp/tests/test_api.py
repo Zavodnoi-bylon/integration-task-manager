@@ -410,6 +410,7 @@ def make_client(
     analytics_compact_enabled: bool = False,
     compact_analytics: FakeCompactAnalytics | None = None,
     profile_key: str = "kalisto",
+    offer_builder=None,
 ):
     gateway = FakeGateway(role=role, active=active)
     configured_analytics_url = analytics_url or (
@@ -455,6 +456,7 @@ def make_client(
         mutations=mutations,
         compact_analytics=compact_analytics,
         help_directory=help_directory,
+        offer_builder=offer_builder,
     )
     return TestClient(app, base_url="https://testserver"), gateway
 

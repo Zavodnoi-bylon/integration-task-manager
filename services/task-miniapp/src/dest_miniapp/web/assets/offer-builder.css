@@ -1,0 +1,30 @@
+.ob-panel,.ob-preview,.ob-links,.ob-content,.ob-edit,.ob-panel label {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0;
+}
+.ob-panel { border-top:1px solid var(--line); padding-top:16px; overflow-wrap:anywhere }
+.ob-panel :is(.ob-preview,.ob-links,.ob-error):empty {display:none}
+.ob-panel label {gap:6px; font-size:14px; font-weight:600}
+.ob-panel small,.ob-row summary span {font-weight:400;color:var(--muted);font-size:13px}
+.ob-panel :is(input,select,textarea,button) {min-width:0;width:100%;max-width:100%;margin:0}
+.ob-panel input,.ob-panel select {min-height:42px;padding:10px 12px;font-size:15px}
+.ob-panel textarea {min-height:74px;font-size:15px}
+.ob-title {font-weight:700; font-size:18px}
+.ob-link {display:grid;grid-template-columns:auto minmax(0,1fr) 36px;align-items:center;gap:8px}
+.ob-link label,.ob-row[open] summary small {color:var(--accent)}
+.ob-link button {font-size:24px;background:transparent;color:var(--muted);border:0}
+.ob-panel .ob-row {width:100%;min-width:0;padding:14px;background:var(--bg);border-radius:15px;border:1px solid var(--line);overflow-wrap:anywhere}
+.ob-row summary {cursor:pointer;display:grid;gap:6px;list-style:none}
+.ob-row summary::after {content:"Изменить";color:var(--accent);font-size:13px}
+.ob-row[open] summary::after {content:"Свернуть"}
+.ob-content > .ob-row:not([open]) summary::after {content:"Посмотреть"}
+.ob-row summary span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob-row[open] summary span {white-space:normal}
+.ob-row[open] > * + * {margin-top:12px}
+.ob-fields,.ob-actions {display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ob-actions .secondary-button {font-size:13px;padding:10px 4px}
+.ob-notes,.ob-closed {color:var(--green);font-size:14px}
+.ob-error {color:var(--danger);white-space:pre-wrap}
+.ob-dialog {background:var(--surface);color:var(--text);border:1px solid var(--line);width:min(540px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;border-radius:18px;padding:16px;overscroll-behavior:contain}
+.ob-dialog .ob-panel {border:0;padding:0}
+.ob-dialog::backdrop {background:#000a}
+.ob-preview {scroll-margin-top:20px}

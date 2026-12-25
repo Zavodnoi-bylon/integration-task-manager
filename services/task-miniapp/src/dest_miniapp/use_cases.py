@@ -127,6 +127,7 @@ class CreateTicketCommand:
     important_comment: str | None = None
     source_draft: DraftSubmission | None = None
     mephisto_naming: MephistoNamingOptions | None = None
+    offer_plan: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,7 @@ class TransitionCommand:
     idempotency_key: UUID
     action: WorkflowAction
     reason: str | None = None
+    expected_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -262,6 +264,7 @@ class PreparedTicketAggregate:
     advertiser_key: str | None = None
     mephisto_naming: MephistoNamingOptions | None = None
     url_parameter_instructions: tuple[dict[str, object], ...] = ()
+    offer_revision: dict | None = None
 
 
 class AdvertiserCatalogPort(Protocol):
@@ -486,6 +489,11 @@ class TicketWorkflow:
             advertiser = ResolvedAdvertiser(
                 name=command.advertiser.name,
             )
+        if command.offer_plan is not None:
+            if command.profile_key != "mephisto" or command.mephisto_naming is None:
+                raise ActionForbidden("unsupported offer plan")
+            from .offer_builder import prepare_submission
+            return prepare_submission(command, advertiser)
         is_new_advertiser = isinstance(command.advertiser, NewAdvertiser)
         source_body = (
             _kalisto_source_message(
@@ -632,6 +640,9 @@ def _payload_hash(command: object) -> str:
     # Draft identity is already bound to its server-generated idempotency UUID;
     # submitted text/fields are in the normal command. Preserve pre-upgrade hashes.
     raw.pop("source_draft", None)
+    for key in ("offer_plan", "expected_revision"):
+        if raw.get(key) is None:
+            raw.pop(key, None)
     if raw.get("mephisto_naming") is None:
         raw.pop("mephisto_naming", None)
     # Unselected new options preserve fingerprints issued before this upgrade.

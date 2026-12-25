@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,5 +88,8 @@ def build_postgres_runtime(
         mutations=workflow,
         help_directory=help_directory,
         lifespan=lifespan,
+        offer_builder=(catalog_adapter,destination_service,database)
+        if settings.profile_key=="mephisto" and os.getenv("MEPHISTO_OFFER_BUILDER_ENABLED","").lower()=="true"
+        else None,
     )
     return MiniAppRuntime(app=app, database=database)

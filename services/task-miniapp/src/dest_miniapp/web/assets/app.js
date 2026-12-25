@@ -38,6 +38,7 @@
   };
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
+  const builder = window.OfferBuilder?.create({state,api,watch:watchDestinationForm,naming:mephistoNamingPayload,readCap,openTicket,toast,hideError:showSubmitError});
   const mutationKeys = new Map();
   const pendingRequests = new Map();
   let ticketMutationPending = false;
@@ -460,6 +461,7 @@
   }
 
   function goBack() {
+    if (builder?.back()) return;
     if ($("#geo-confirm-dialog")?.open) { $("#geo-confirm-dialog").close("cancel"); return; }
     if ($("#rate-confirm-dialog")?.open) { $("#rate-confirm-dialog").close("cancel"); return; }
     if ($("#draft-inspection-dialog")?.open) { draftInspector?.back(); return; }
@@ -786,6 +788,7 @@
     $$("[data-buying-flag]").forEach((button) => button.addEventListener("click", () => setBuyingFlag(button.dataset.buyingFlag === "true")));
     $$("[data-copy-destination]").forEach((button) => button.addEventListener("click", () => copyDestinationField(button, ticket)));
     $("#ticket-delete-button")?.addEventListener("click", deleteCurrentTicket);
+    builder?.ticket(ticket);
   }
 
   async function copyDestinationField(button, ticket) {
@@ -941,6 +944,7 @@
 
   async function runAction(action) {
     let body = {};
+    if (action === "complete" && state.currentTicket?.offer_number) body.expected_revision = state.currentTicket.offer_number;
     if (action === "return" || action === "reopen") {
       const reason = await askReason(action === "return" ? "Почему нужна доработка?" : "Почему задачу нужно возобновить?");
       if (!reason) return;
@@ -987,7 +991,8 @@
     let payload = { type, body };
     if (type === "destination") {
       const advertiser = $("#advertiser-select").value;
-      const capSelection = readCap("#cap-input", "cap-mode");
+      if (builder?.ready("create") === false) return;
+      const capSelection = builder?.cap("create") || readCap("#cap-input", "cap-mode");
       const missing = [];
       if (!advertiser) missing.push(requiredField($("#advertiser-select"), "рекламодатель"));
       if (!capSelection.cap_mode) {
@@ -1008,6 +1013,7 @@
         missing.push(...missingKalistoFields("destination-", payload.details));
       } else {
         payload.mephisto_naming = mephistoNamingPayload("create");
+        if (builder?.plan("create")) payload.offer_plan = builder.plan("create");
         missing.push(...missingMephistoNaming("create"));
       }
       if (missing.length) return showRequiredFields(missing);
@@ -1286,6 +1292,11 @@
           if (payload.form_state) payload.form_state[option] = false;
           const prefix = context === "draft" ? "draft-mephisto" : "mephisto";
           $(`#${prefix}-${rate ? "no-rate" : "multigeo"}`).checked = false;
+          if (payload.offer_plan) {
+            builder?.invalidate(context);
+            toast("Разберите оффер заново с обновлёнными настройками.");
+            return null;
+          }
         }
       }
     }
@@ -1329,6 +1340,7 @@
     const mephisto = draft ? "draft-mephisto" : "mephisto";
     const value = selector => $(selector).value;
     const result = {
+      ...(builder?.snapshot(context) ? {offer_workspace:builder.snapshot(context)} : {}),
       body: value(draft ? "#draft-body" : "#ticket-body"),
       client_comment: draft ? value("#draft-comment") : "",
       advertiser: value(draft ? "#draft-advertiser-select" : "#advertiser-select"),
@@ -1352,6 +1364,7 @@
   }
 
   function formHasData(form) {
+    if (form.offer_workspace) return true;
     return ["body", "client_comment", "advertiser", "new_advertiser", "cap", "important_comment", "offer", "platform", "geo", "approach", "rate", "currency", "naming", "clickid", "additional", "source_custom", "approach_custom"]
       .some(key => Boolean(form[key]?.trim()))
       || form.cap_mode !== "lifetime" || form.source_choice !== "FB" || form.approach_choice !== "Slots"
@@ -1418,6 +1431,7 @@
   }
 
   function resetCreateForm() {
+    builder?.reset("create");
     $("#create-form").reset();
     renderLandingRows("destination-", [{ label: "", url: "" }]);
     state.namingManual.create = false;
@@ -1480,6 +1494,7 @@
     syncMephistoNaming(context);
     syncCapInput(draft ? "#draft-cap" : "#cap-input", draft ? "draft-cap-mode" : "cap-mode");
     $(draft ? "#draft-naming-reset" : "#destination-naming-reset").classList.toggle("hidden", !form.naming_manual);
+    builder?.restore(context,form);
   }
 
   async function recoverFormDrafts() {
@@ -1520,6 +1535,7 @@
       });
       if (request !== draftRequest) return;
       state.currentDraft = draft;
+      builder?.reset("draft");
       clearDraftDeletion();
       $("#draft-title").textContent = `Черновик #${draft.draft_id}`;
       $("#draft-comment").value = draft.client_comment || "";
@@ -1621,6 +1637,7 @@
     draftRequest += 1;
     clearDraftDeletion();
     $("#draft-dialog").close();
+    builder?.reset("draft");
     state.currentDraft = null;
     state.namingManual.draft = false;
     state.mephistoNamingManual.draft = { source: false, approach: false };
@@ -1641,7 +1658,7 @@
     if (advertiser === "__new__" && !$("#draft-new-advertiser").value.trim()) {
       missing.push(requiredField($("#draft-new-advertiser"), "название рекламодателя"));
     }
-    const capSelection = readCap("#draft-cap", "draft-cap-mode");
+    const capSelection = builder?.cap("draft") || readCap("#draft-cap", "draft-cap-mode");
     if (!capSelection.cap_mode) {
       missing.push(requiredField($("#draft-cap-fields .cap-mode-fieldset"), "категория CAP"));
     } else if (!capSelection.complete) {
@@ -1663,7 +1680,7 @@
       return { type, body, client_comment: clientComment, expected_version: state.currentDraft?.version };
     }
     const selected = $("#draft-advertiser-select").value;
-    const capSelection = readCap("#draft-cap", "draft-cap-mode");
+    const capSelection = builder?.cap("draft") || readCap("#draft-cap", "draft-cap-mode");
     let advertiser = null;
     if (selected === "__new__") {
       const name = $("#draft-new-advertiser").value.trim();
@@ -1704,6 +1721,7 @@
       }
     } else {
       payload.mephisto_naming = mephistoNamingPayload("draft");
+      if (requireComplete && builder?.plan("draft")) payload.offer_plan = builder.plan("draft");
     }
     return payload;
   }
@@ -1758,6 +1776,7 @@
     const draftId = state.currentDraft.draft_id;
     clearFormErrors($("#draft-form"));
     showSubmitError("draft", "");
+    if (builder?.ready("draft") === false) return;
     const missing = missingDraftSubmitFields();
     if (missing.length) return showRequiredFields(missing);
     const button = $("#draft-submit");
@@ -2174,6 +2193,7 @@
     $("#ticket-body-field").classList.toggle("hidden", structured);
     $("#ticket-body").required = !structured;
     if (structured) $("#new-advertiser").classList.add("hidden");
+    builder?.show("create",destination);
     if (destination) loadAdvertisers(true);
   }
 
@@ -2198,6 +2218,7 @@
     }
     $("#draft-important-comment-field").classList.toggle("hidden", !destination);
     syncCapInput("#draft-cap", "draft-cap-mode");
+    builder?.show("draft",destination);
     if (destination && !state.draftAdvertisers.length) loadDraftAdvertisers(true);
   }
 

@@ -16,6 +16,7 @@ class OfferOptionHashTests(unittest.TestCase):
         legacy = asdict(command)
         legacy.pop("idempotency_key")
         legacy.pop("source_draft")
+        legacy.pop("offer_plan")
         actor = legacy.pop("actor")
         legacy["actor_telegram_user_id"] = actor["telegram_user_id"]
         legacy["command_type"] = "CreateTicketCommand"

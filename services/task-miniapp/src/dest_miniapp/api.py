@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+
+from .dto import CompleteInput
+from .offer_builder import OfferInput, OfferIssue, Plan, PlanCheck, Revision, check_preview, preview_offer
 import logging
 import re
 from dataclasses import asdict, dataclass
@@ -133,6 +136,7 @@ def create_app(
     compact_analytics: CompactAnalyticsClient | None = None,
     help_directory: Path | None = None,
     lifespan: Any = None,
+    offer_builder: tuple | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Destination Mini App API",
@@ -141,7 +145,8 @@ def create_app(
         lifespan=lifespan,
     )
     web_root = Path(__file__).with_name("web")
-    index_html = _versioned_index(web_root, settings.miniapp_path_prefix)
+    offers_enabled = offer_builder is not None and settings.profile_key == "mephisto"
+    index_html = _versioned_index(web_root, settings.miniapp_path_prefix, offers_enabled=offers_enabled)
     help_root = help_directory or web_root / "help"
     compact_client = compact_analytics
     if compact_client is None and settings.analytics_compact_base_url:
@@ -196,6 +201,43 @@ def create_app(
         ):
             raise AccessDenied("buyers have only ordinary tickets")
         return Authenticated(actor=actor, session=record)
+
+    @app.exception_handler(OfferIssue)
+    async def offer_problem(_request: Request, exc: OfferIssue):
+        return _error_response(422, str(exc), code="offer_problem")
+
+    if offers_enabled:
+        from .offer_revisions import edit_offer, read_versions
+
+        @app.post("/api/offers/preview")
+        async def preview(payload: OfferInput, auth: Authenticated = Depends(authenticated),
+                          csrf_token: str | None = Header(default=None, alias="X-CSRF-Token")):
+            _require_csrf(auth, csrf_token)
+            if auth.actor.is_buyer(settings.profile_key):
+                raise AccessDenied("buyers cannot parse offers")
+            return await preview_offer(payload, offer_builder[0], offer_builder[1])
+
+        @app.post("/api/offers/check")
+        async def check_offer(payload: PlanCheck, auth: Authenticated = Depends(authenticated),
+                              csrf_token: str | None = Header(default=None, alias="X-CSRF-Token")):
+            _require_csrf(auth, csrf_token)
+            if auth.actor.is_buyer(settings.profile_key):
+                raise AccessDenied("buyers cannot parse offers")
+            return await check_preview(payload, offer_builder[0])
+
+        @app.get("/api/tickets/{ticket_id}/versions")
+        async def versions(ticket_id: int, auth: Authenticated = Depends(authenticated)):
+            await gateway.get_ticket_view(profile_key=settings.profile_key,actor=auth.actor,ticket_id=ticket_id)
+            return await read_versions(offer_builder[2], ticket_id, auth.actor)
+
+        @app.post("/api/tickets/{ticket_id}/revisions")
+        async def revise(ticket_id: int, payload: Revision, auth: Authenticated = Depends(authenticated),
+                         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+                         idempotency_key: UUID = Header(alias="Idempotency-Key")):
+            _require_csrf(auth, csrf_token)
+            if auth.actor.is_buyer(settings.profile_key):
+                raise AccessDenied("buyers cannot edit offers")
+            return await edit_offer(offer_builder[2],offer_builder[0],ticket_id,auth.actor,payload,idempotency_key)
 
     @app.exception_handler(RateConfirmationRequired)
     async def rate_confirmation_handler(_request: Request, exc: RateConfirmationRequired):
@@ -386,6 +428,7 @@ def create_app(
                 and actor.telegram_user_id in settings.analytics_allowed_user_ids
             ) else {},
             "capabilities": {
+                **({"offer_builder": True} if offers_enabled and not actor.is_buyer(settings.profile_key) else {}),
                 "delete_tickets": can_delete_tickets(actor),
                 "inspect_drafts": can_inspect_drafts(actor),
                 "analytics_compact": (
@@ -659,6 +702,13 @@ def create_app(
         _require_csrf(auth, csrf_token)
         if auth.actor.is_buyer(settings.profile_key) and payload.type != "general":
             raise AccessDenied("buyers can create only general tickets")
+        if isinstance(payload, DestinationDraftSubmitInput) and payload.offer_plan is not None:
+            if not offers_enabled or not payload.mephisto_naming:
+                raise AccessDenied("offer plans unavailable")
+            try:
+                Plan.model_validate(payload.offer_plan)
+            except ValueError:
+                raise OfferIssue("Проверьте строки предпросмотра, поля и номера лендингов.") from None
         _validate_destination_submission(settings.profile_key, payload)
         _require_draft_version(payload)
         current = await gateway.get_draft(
@@ -752,6 +802,7 @@ def create_app(
                     if isinstance(payload, DestinationDraftSubmitInput)
                     else None
                 ),
+                offer_plan=payload.offer_plan if isinstance(payload, DestinationDraftSubmitInput) else None,
                 source_draft=DraftSubmission(
                     draft_id, save_payload.body, save_payload.client_comment, payload.expected_version,
                 ),
@@ -938,7 +989,7 @@ def create_app(
     @app.post("/api/tickets/{ticket_id}/complete")
     async def complete_destination(
         ticket_id: int,
-        _payload: EmptyInput,
+        _payload: CompleteInput,
         auth: Authenticated = Depends(authenticated),
         csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
         idempotency_key: UUID = Header(alias="Idempotency-Key"),
@@ -947,7 +998,7 @@ def create_app(
             raise HTTPException(status_code=403, detail="operation forbidden")
         return await _transition(
             ticket_id, WorkflowAction.COMPLETE_DESTINATION, auth, csrf_token,
-            idempotency_key,
+            idempotency_key, expected_revision=_payload.expected_revision,
         )
 
     @app.post("/api/tickets/{ticket_id}/reopen")
@@ -970,6 +1021,7 @@ def create_app(
         csrf_token: str | None,
         idempotency_key: UUID,
         reason: str | None = None,
+        expected_revision: int | None = None,
     ):
         _require_positive_ticket_id(ticket_id)
         _require_csrf(auth, csrf_token)
@@ -981,6 +1033,7 @@ def create_app(
                 idempotency_key=idempotency_key,
                 action=action,
                 reason=reason,
+                expected_revision=expected_revision,
             )
         )
         return _validate_output(MutationResponse, asdict(result))
@@ -1249,11 +1302,13 @@ def _command_naming(value: object) -> MephistoNamingOptions | None:
     return MephistoNamingOptions(**value.model_dump()) if value is not None else None
 
 
-def _versioned_index(web_root: Path, path_prefix: str = "") -> str:
+def _versioned_index(web_root: Path, path_prefix: str = "", *, offers_enabled: bool = False) -> str:
     html = (web_root / "index.html").read_text(encoding="utf-8")
+    if not offers_enabled:
+        html = "".join(line for line in html.splitlines(keepends=True) if '"/assets/offer-builder.' not in line)
     if path_prefix:
         html = html.replace('<html lang="ru">', f'<html lang="ru" data-miniapp-base-path="{path_prefix}">', 1)
-    for asset in ("styles.css", "form-drafts.js", "creation-diagnostics.js", "app.js"):
+    for asset in ("styles.css", "form-drafts.js", "creation-diagnostics.js", "offer-builder.js", "offer-builder.css", "app.js"):
         if f'"/assets/{asset}"' not in html:
             continue
         version = hashlib.sha256((web_root / "assets" / asset).read_bytes()).hexdigest()[:12]

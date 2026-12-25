@@ -77,6 +77,8 @@ class UrlParameterInstruction(StrictOutput):
 
 
 class ClientTicketDetail(TicketSummary):
+    offer_number: int | None = None
+    cap_groups: dict[str, list[int]] = Field(default_factory=dict)
     url_parameter_instructions: list[UrlParameterInstruction] = Field(default_factory=list)
     description: str
     is_author: bool
@@ -295,6 +297,8 @@ class DraftLanding(StrictInput):
 class DestinationFormState(StrictInput):
     """Unfinished form values; validation for submission remains separate."""
 
+    offer_workspace: str = Field(default="", max_length=250000)
+
     body: str = Field(default="", max_length=16_384)
     client_comment: str = Field(default="", max_length=16_384)
     advertiser: str = Field(default="", max_length=128)
@@ -397,6 +401,7 @@ class GeneralDraftSubmitInput(DraftVersionInput):
 
 
 class DestinationDraftSubmitInput(DraftVersionInput):
+    offer_plan: dict | None = None
     rate_omission_confirmed: StrictBool = False
     multigeo_confirmed: StrictBool = False
     type: Literal["destination"]
@@ -437,6 +442,10 @@ class MessageInput(StrictInput):
 
 class ReasonInput(StrictInput):
     reason: str = Field(min_length=1, max_length=16_384)
+
+
+class CompleteInput(StrictInput):
+    expected_revision: StrictInt | None = Field(default=None, ge=1)
 
 
 class EmptyInput(StrictInput):

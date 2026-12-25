@@ -137,6 +137,7 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                             idempotency.namespace,
                             now, now, Jsonb({
                                 "creation_settings": creation_snapshot(aggregate, draft["form_state"] if draft else None),
+                                **({"offer_revision":aggregate.offer_revision} if aggregate.offer_revision else {}),
                                 "advertiser_name": aggregate.advertiser_name,
                                 "cap": aggregate.cap,
                                 "cap_mode": aggregate.cap_mode,
@@ -207,7 +208,8 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                 event_id = await _insert_event(
                     connection, ticket_id, context.profile_key, actor_id, actor.role,
                     "created", None, None, f"{idempotency.namespace}:event", now,
-                    {"workflow_action": event.kind.value},
+                    {"workflow_action": event.kind.value,
+                     **({"offer_revision":aggregate.offer_revision} if aggregate.offer_revision else {})},
                 )
                 if aggregate.source_public_message:
                     message_id = await _insert_message(
@@ -335,6 +337,9 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     connection, command.profile_key, actor_id, actor,
                     command.ticket_id,
                 )
+                revision = (ticket.get("metadata") or {}).get("offer_revision")
+                if revision and command.action.value == "complete_destination" and command.expected_revision != revision["number"]:
+                    raise IdempotencyConflict("stale destination revision")
                 plan: TransitionPlan = planner(snapshot)
                 message_id = None
                 if plan.public_message:
@@ -370,6 +375,7 @@ class PostgresTicketMutationUow(TicketMutationUnitOfWork):
                     plan.new_status, f"{idempotency.namespace}:event", now,
                     {
                         "workflow_action": plan.event.kind.value,
+                        **({"offer_number": revision["number"]} if revision else {}),
                         "review_cycle": plan.event.review_cycle,
                         "public_reason": plan.event.public_reason,
                     }, message_id=message_id,

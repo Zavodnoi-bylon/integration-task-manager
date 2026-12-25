@@ -154,6 +154,63 @@ class DestinationService:
         if not self._model:
             raise DestinationConfigurationError("Destination model is empty")
 
+    async def extract_offer(self, instructions: str, data: dict[str, Any]) -> str:
+        """Separate row extraction contract. Never mix user data into system instructions."""
+        if not self._api_key:
+            raise DestinationConfigurationError("OPENROUTER_API_KEY is not configured")
+        content, _ = await self._complete([
+            {"role": "system", "content": instructions},
+            {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
+        ])
+        return content
+
+    async def _complete(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:
+        try:
+            timeout = httpx.Timeout(90.0, connect=15.0)
+            async with httpx.AsyncClient(
+                transport=self._transport,
+                timeout=timeout,
+            ) as client:
+                response = await client.post(
+                    OPENROUTER_URL,
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json={
+                        "model": self._model,
+                        "messages": messages,
+                        "response_format": {"type": "json_object"},
+                        "max_completion_tokens": 8192,
+                        "stream": False,
+                    },
+                )
+                response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise DestinationFormatterError(
+                f"OpenRouter HTTP {exc.response.status_code}",
+                code="openrouter_unavailable" if exc.response.status_code >= 500 or exc.response.status_code == 429 else "openrouter_rejected",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise DestinationFormatterError(
+                f"OpenRouter connection error: {type(exc).__name__}", code="openrouter_unavailable",
+            ) from exc
+
+        try:
+            payload: dict[str, Any] = response.json()
+            choice = payload["choices"][0]
+            content = choice["message"]["content"]
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
+            raise DestinationFormatterError(
+                "Unexpected OpenRouter response structure", code="invalid_model_response",
+            ) from exc
+
+        if choice.get("finish_reason") != "stop":
+            raise DestinationFormatterError(
+                f"Model did not finish normally ({choice.get('finish_reason')})", code="invalid_model_response",
+            )
+        if not isinstance(content, str) or not content.strip():
+            raise DestinationFormatterError("OpenRouter returned no text content", code="invalid_model_response")
+
+        return content, payload
+
     async def format_offer(
         self,
         *,
@@ -274,50 +331,7 @@ class DestinationService:
             },
         ]
 
-        try:
-            timeout = httpx.Timeout(90.0, connect=15.0)
-            async with httpx.AsyncClient(
-                transport=self._transport,
-                timeout=timeout,
-            ) as client:
-                response = await client.post(
-                    OPENROUTER_URL,
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                    json={
-                        "model": self._model,
-                        "messages": messages,
-                        "response_format": {"type": "json_object"},
-                        "max_completion_tokens": 8192,
-                        "stream": False,
-                    },
-                )
-                response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            raise DestinationFormatterError(
-                f"OpenRouter HTTP {exc.response.status_code}",
-                code="openrouter_unavailable" if exc.response.status_code >= 500 or exc.response.status_code == 429 else "openrouter_rejected",
-            ) from exc
-        except httpx.RequestError as exc:
-            raise DestinationFormatterError(
-                f"OpenRouter connection error: {type(exc).__name__}", code="openrouter_unavailable",
-            ) from exc
-
-        try:
-            payload: dict[str, Any] = response.json()
-            choice = payload["choices"][0]
-            content = choice["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise DestinationFormatterError(
-                "Unexpected OpenRouter response structure", code="invalid_model_response",
-            ) from exc
-
-        if choice.get("finish_reason") != "stop":
-            raise DestinationFormatterError(
-                f"Model did not finish normally ({choice.get('finish_reason')})", code="invalid_model_response",
-            )
-        if not isinstance(content, str) or not content.strip():
-            raise DestinationFormatterError("OpenRouter returned no text content", code="invalid_model_response")
-
+        content, payload = await self._complete(messages)
         try:
             results = (
                 parse_mephisto_results(content, advertiser=advertiser, cap=cap,
