@@ -80,6 +80,7 @@ class RevisionTests(unittest.IsolatedAsyncioTestCase):
             advertiser=CatalogAdvertiser("catalog", "test"),
             cap=10,
             cap_mode="daily",
+            important_comment="",
             mephisto_naming=MephistoNamingOptions(),
             offer_plan=plan.model_dump(),
             source_draft=DraftSubmission(draft, "Offer", "", 1),
@@ -113,6 +114,7 @@ class RevisionTests(unittest.IsolatedAsyncioTestCase):
             )
 
         old = await view()
+        self.assertIsNone(old.important_comment)
         self.assertEqual(old.offer_number, 1)
         self.assertEqual(len(old.destination_results), 2)
         self.assertNotIn("subid", old.destination_results[0].url)

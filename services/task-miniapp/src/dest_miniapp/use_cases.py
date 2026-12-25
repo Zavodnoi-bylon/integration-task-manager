@@ -493,7 +493,9 @@ class TicketWorkflow:
             if command.profile_key != "mephisto" or command.mephisto_naming is None:
                 raise ActionForbidden("unsupported offer plan")
             from .offer_builder import prepare_submission
-            return prepare_submission(command, advertiser)
+            return prepare_submission(
+                replace(command, important_comment=important_comment), advertiser
+            )
         is_new_advertiser = isinstance(command.advertiser, NewAdvertiser)
         source_body = (
             _kalisto_source_message(
