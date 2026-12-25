@@ -67,6 +67,70 @@ def changes(old, new):
     return lines
 
 
+def _parameter_values(revision):
+    values = {}
+    for item in revision["instructions"]:
+        key = (item["source_url_index"], item["parameter"])
+        values.setdefault(key, []).append(item["value"])
+    return {key: "\n".join(parts) for key, parts in values.items()}
+
+
+def revision_delta(old, new):
+    """Compare saved public values only. Row IDs survive edits and deletions."""
+    before = {r["id"]: r for r in old["plan"]["rows"]}
+    after = {r["id"]: r for r in new["plan"]["rows"]}
+    rows = []
+    for number in sorted(after.keys() | before.keys()):
+        a, b = before.get(number), after.get(number)
+        if a is None or b is None:
+            row = b or a
+            rows.append(
+                {
+                    "id": number,
+                    "kind": "added" if b else "removed",
+                    "naming": row["naming"],
+                    "url": row["url"],
+                }
+            )
+            continue
+        keys = [key for key in FIELDS if a[key] != b[key]]
+        # The automatic name is already the heading. Keep explicit renames.
+        if "naming" in keys and len(keys) > 1 and not b.get("manual_name"):
+            keys.remove("naming")
+        fields = [{"field": key, "before": a[key], "after": b[key]} for key in keys]
+        if fields:
+            rows.append(
+                {
+                    "id": number,
+                    "kind": "changed",
+                    "naming": b["naming"],
+                    "fields": fields,
+                }
+            )
+    shared = []
+    if old["important_comment"] != new["important_comment"]:
+        shared.append(
+            {
+                "field": "important",
+                "before": old["important_comment"],
+                "after": new["important_comment"],
+            }
+        )
+    previous, current = _parameter_values(old), _parameter_values(new)
+    for key in sorted(previous.keys() | current.keys()):
+        if previous.get(key) != current.get(key):
+            shared.append(
+                {
+                    "field": "parameter",
+                    "link": key[0],
+                    "parameter": key[1],
+                    "before": previous.get(key, ""),
+                    "after": current.get(key, ""),
+                }
+            )
+    return {"rows": rows, "shared": shared}
+
+
 async def read_versions(database, ticket_id, actor):
     # The gateway checks visibility, including read-only grants, before this call.
     async with database.pool.connection() as conn:
@@ -89,12 +153,19 @@ async def read_versions(database, ticket_id, actor):
         raise ResourceNotFound
     history = []
     current = None
+    newer = None
     for event in records:
         rev = event["revision"]
         entry = {"author": event["display_name"], "time": event["occurred_at"]}
         if rev:
             if event["own"] and current is None:
                 current = rev
+            # Events arrive newest first. A closure has no snapshot of its own.
+            if newer is not None:
+                next_entry, next_rev = newer
+                if next_rev["number"] == rev["number"] + 1:
+                    next_entry["delta"] = revision_delta(rev, next_rev)
+            newer = entry, rev
             entry.update(
                 number=rev["number"],
                 important=rev["important_comment"],

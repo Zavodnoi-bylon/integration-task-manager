@@ -17,6 +17,69 @@
         data.links.push({id:data.next++, url, original:url});
     }
   }
+  const labels = {
+    product:"Продукт", geo:"GEO", source:"Источник", approach:"Подход",
+    rate:"Ставка", currency:"Валюта", cap:"CAP", mode:"Период CAP", group:"Группа CAP",
+    link:"Ленд", label:"Метка", url:"URL", naming:"Нейминг", important:"Важный комментарий"
+  };
+  function fieldChange(change) {
+    const label = change.field==="parameter"
+      ? "Ленд №"+change.link+" · "+change.parameter
+      : labels[change.field] || change.field;
+    const value = x => x==="" || x==null ? "—" : esc(x);
+    return `<div class="ob-field-change"><span>${esc(label)}:</span>
+      <del>${value(change.before)}</del> → <ins>${value(change.after)}</ins></div>`;
+  }
+  function rowChange(row) {
+    const action = {added:" · Добавлен", removed:" · Удалён", changed:""}[row.kind];
+    const fields = row.kind==="changed" ? row.fields.map(fieldChange).join("")
+      : `<div class="ob-history-url">${esc(row.url)}</div>`;
+    return `<section class="ob-change ob-${esc(row.kind)}">
+      <small>Дест №${esc(row.id)}${action}</small>
+      <strong>${esc(row.naming)}</strong>${fields}</section>`;
+  }
+  const plural = new Intl.PluralRules("ru");
+  function destCount(n) {
+    return n+" "+({one:"дест",few:"деста",many:"дестов"}[plural.select(n)] || "деста");
+  }
+  function versionSummary(item) {
+    const total = item.rows.length, delta = item.delta;
+    if (!delta) return (item.number===1 ? "Исходная" : "Полная")+" версия · "+destCount(total);
+    const counts = {changed:0,added:0,removed:0};
+    for (const row of delta.rows) counts[row.kind]++;
+    const parts = [];
+    if (counts.changed) {
+      const n = counts.changed;
+      parts.push((plural.select(n)==="one" ? "Изменён " : "Изменено ")+destCount(n)+" из "+total);
+    }
+    if (counts.added) parts.push("Добавлено: "+counts.added);
+    if (counts.removed) parts.push("Удалено: "+counts.removed);
+    if (delta.shared.some(x=>x.field==="important")) parts.push("Важный комментарий");
+    if (delta.shared.some(x=>x.field==="parameter")) parts.push("Параметры лендингов");
+    return parts.join(" · ") || "Полная версия";
+  }
+  function fullVersion(item) {
+    return item.rows.map(r=>`<p><small>Дест №${esc(r.id)} · Ленд №${esc(r.link)} ${esc(r.group)}</small><br>${esc(r.naming)}<br>${esc(r.url)}</p>`).join("")+
+      (item.important ? `<div>Важно · ${esc(item.important)}</div>` : "")+
+      (item.instructions||[]).map(p=>`<div>№${esc(p.source_url_index)} · ${esc(p.parameter)}=${esc(p.value)}</div>`).join("");
+  }
+  function renderHistory(history) {
+    const latest = history.find(item=>!item.closed);
+    return history.map(item=>{
+      const when=new Date(item.time).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
+      const title=`${esc(item.author)} · ${when} МСК`;
+      if (item.closed) return `<p class="ob-closed">Завершена версия ${esc(item.number)}<br>${title}</p>`;
+      const delta = item.delta;
+      const compact = delta && (delta.rows.length || delta.shared.length);
+      const content = compact
+        ? delta.rows.map(rowChange).join("")+delta.shared.map(fieldChange).join("")+
+          `<details class="ob-full"><summary>Показать полную версию</summary>${fullVersion(item)}</details>`
+        : fullVersion(item);
+      return `<details class="ob-version"${compact && item===latest ? " open" : ""}>
+        <summary>Версия ${esc(item.number)}<span>${esc(versionSummary(item))}</span><small>${title}</small></summary>
+        ${content}</details>`;
+    }).join("");
+  }
   function editor(container, data, prefs, onChange) {
     const field = (r,key,name,max=128,extra="") =>
       `<label>${name}<input data-key="${key}" maxlength="${max}" value="${esc(r[key])}" ${extra}></label>`;
@@ -258,13 +321,7 @@
         const res=await api(path+"/versions",{timeoutMs:12000});
         if (modal!==dlg) return;
         const rev=res.current;
-        root.innerHTML=(rev?button("edit","Изменить десты",true):"")+res.history.map(item=>{
-          const when=new Date(item.time).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"});
-          const title=`${esc(item.author)} · ${when} МСК`;
-          if (item.closed) return `<p class="ob-closed">Завершена версия ${item.number}<br>${title}</p>`;
-          return `<details class="ob-row"><summary>Версия ${item.number} · ${item.rows.length} дестов<small>${title}</small></summary>${item.rows.map(r=>`<p><small>Дест №${r.id} · Ленд №${r.link} ${esc(r.group)}</small><br>${esc(r.naming)}<br>${esc(r.url)}</p>`).join("")}
-          ${item.important?"Важно · "+esc(item.important):""}${(item.instructions||[]).map(p=>`<div>№${p.source_url_index} · ${esc(p.parameter)}=${esc(p.value)}</div>`).join("")}</details>`;
-        }).join("");
+        root.innerHTML=(rev?button("edit","Изменить десты",true):"")+renderHistory(res.history);
         if (!rev) return;
         root.querySelector('[data-op="edit"]').onclick=()=>{
           const data={...clone(rev.plan),notes:rev.instructions,changed:false,lastRow:rev.last_row};
@@ -331,6 +388,6 @@
       back
     };
   }
-  if (typeof module!=="undefined" && module.exports) module.exports={discover,empty};
+  if (typeof module!=="undefined" && module.exports) module.exports={discover,empty,renderHistory};
   else window.OfferBuilder={create};
 })();

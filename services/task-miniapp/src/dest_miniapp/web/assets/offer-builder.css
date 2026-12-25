@@ -27,4 +27,25 @@
 .ob-dialog {background:var(--surface);color:var(--text);border:1px solid var(--line);width:min(540px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;border-radius:18px;padding:16px;overscroll-behavior:contain}
 .ob-dialog .ob-panel {border:0;padding:0}
 .ob-dialog::backdrop {background:#000a}
+.ob-version {
+  min-width:0; padding:14px; border:1px solid var(--line); border-radius:15px;
+  background:var(--bg); overflow-wrap:anywhere;
+}
+.ob-version summary {cursor:pointer; font-weight:650}
+.ob-version summary::marker {color:var(--accent)}
+.ob-version > summary :is(span,small) {display:block; margin-top:4px}
+.ob-version > summary span {font-size:14px; font-weight:500}
+.ob-change,.ob-full,.ob-version > .ob-field-change {
+  margin-top:12px; padding-top:12px; border-top:1px solid var(--line);
+}
+.ob-change strong {display:block; margin:4px 0 8px; line-height:1.4}
+.ob-added small,.ob-field-change ins {color:var(--green)}
+.ob-removed small,.ob-field-change del {color:var(--danger)}
+.ob-field-change ins {font-weight:650; text-decoration:none}
+.ob-field-change :is(ins,del) {white-space:pre-wrap}
+.ob-field-change + .ob-field-change {margin-top:6px}
+.ob-field-change span,.ob-history-url {color:var(--muted)}
+.ob-full summary {color:var(--accent); font-size:14px}
+.ob-full[open] summary {margin-bottom:10px}
+.ob-full p,.ob-version > p {margin:12px 0 0}
 .ob-preview {scroll-margin-top:20px}

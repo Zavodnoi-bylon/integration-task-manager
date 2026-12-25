@@ -154,6 +154,19 @@ class RevisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x["number"] for x in state["history"]], [2, 1, 1])
         self.assertTrue(state["history"][1]["closed"])
         self.assertIn("122€", state["history"][2]["rows"][1]["naming"])
+        delta = state["history"][0]["delta"]
+        self.assertNotIn("delta", state["history"][2])
+        self.assertEqual([row["id"] for row in delta["rows"]], [2])
+        self.assertEqual(
+            delta["rows"][0]["fields"],
+            [{"field": "rate", "before": "122", "after": "150"}],
+        )
+        self.assertEqual(
+            delta["shared"], [{"field": "important", "before": "", "after": "Updated"}]
+        )
+        staff_history = await read_versions(self.db, tid, tech)
+        self.assertIsNone(staff_history["current"])
+        self.assertEqual(staff_history["history"], state["history"])
         data.update(
             expected_version=state["version"],
             plan=state["current"]["plan"],
@@ -161,6 +174,11 @@ class RevisionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((await edit(client, uuid4())).status, "open")
         self.assertEqual((await close(3)).status, "completed")
+        history = (await read_versions(self.db, tid, tech))["history"]
+        self.assertTrue(history[0]["closed"])
+        self.assertEqual(history[1]["delta"]["rows"], [])
+        self.assertEqual(history[1]["delta"]["shared"][0]["before"], "Updated")
+        self.assertEqual(history[2]["delta"], delta)
         async with self.db.pool.connection() as conn:
             sent = await (
                 await conn.execute(
