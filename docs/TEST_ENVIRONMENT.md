@@ -22,7 +22,7 @@
 | DB role | `task_manager_test_app`, ограниченные runtime-права, без superuser |
 | Cookie | `task_manager_test_session`, Path `/test`, Secure / HttpOnly |
 | Сети | отдельные `corporate-task-manager-test_database` и `_egress` |
-| Текущий release web | `/opt/task-manager-test/releases/offer-builder-20261225` |
+| Текущий release web | `/opt/task-manager-test/releases/offer-comment-20261225` |
 | Приватные квитанции и rollback | `/opt/task-manager-test/ops/revive-20261219` |
 
 Рабочие `activity_trial`, роли и allowlist production не подключены к тестовым
@@ -80,7 +80,7 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 Исторический `/opt/task-manager-test/source` не является текущим release или
 автоматически обновляемым checkout.
 
-- Web `dest-bot-miniapp:test-20261225-builder-1bd886dadb9b` добавляет конструктор и сохраняет защиту CAP.
+- Web `dest-bot-miniapp:test-20261225-comment-6286a2ddbf19` добавляет конструктор и сохраняет защиту CAP.
   Он собран на основе `dest-bot-miniapp:test-20261222-postback-message` с копированием сообщения.
   Предыдущий образ `dest-bot-miniapp:test-20261222-postback-copy` основан на
   `dest-bot-miniapp:test-20261219-cap-naming`, который включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
@@ -120,7 +120,7 @@ production БД, не перезапускать боевых ботов и не
 ## Конструктор Destination
 
 Включён только на тестовом web для профиля Mephisto. По умолчанию флаг
-`MEPHISTO_OFFER_BUILDER_ENABLED` выключен. Сборка `3096c69` в GitHub.
+`MEPHISTO_OFFER_BUILDER_ENABLED` выключен. Сборка `a1cf79a` в GitHub.
 Путь проверки — Создать → Destination → Разобрать оффер → Передать в работу.
 Проверить также открытие пересланного сообщения из черновиков.
 
@@ -133,8 +133,16 @@ production БД, не перезапускать боевых ботов и не
   текущую версию, пишет комментарий и ставит уведомление технарям в очередь.
   Закрытая задача возвращается в работу. Устаревшую версию нельзя закрыть.
 - Интерфейс и API проверены на синтетике, в том числе на 10 GEO с одной ссылкой.
-  PostgreSQL проверена в отдельном временном контейнере без сети. Реальный разбор
-  и доставку Telegram предстоит проверить владельцу в тестовом боте.
+  В изолированной PostgreSQL воспроизведена ошибка при пустом важном комментарии.
+  После исправления передаётся NULL. Проверены создание, повтор и редактирование.
+- Служебная нумерация ссылок остаётся в форме. В нейминг попадают названия
+  лендингов, включая REG и Wheel2. Если модель пропускает единственный явно
+  указанный бренд или дублирует рекламодателя, сервер учитывает строку Brand
+  при отсутствии комментария и противоречий в распознанных продуктах.
+- В тестовом web проверен реальный разбор через модель и создание из сохранённой
+  формы. В карточке одного тикета совпали все 10 пар GEO и ставок, ссылка и
+  три инструкции по параметрам. Очередь зафиксировала отправку в Telegram.
+  Отображение на устройстве пользователя не проверялось.
 
 В PostgreSQL сохранены исходные `destination_results`, версии в `ticket_events.metadata`
 и текущие результаты правок в `tickets.metadata.current_destinations`. Миграций нет.
@@ -192,6 +200,8 @@ production БД, не перезапускать боевых ботов и не
 |---|---|
 | Эксплуатация | этот документ |
 | Конструктор и история | `offer_builder.py`, `offer_revisions.py`, `web/assets/offer-builder.js` и `offer-builder.css` в `services/task-miniapp/src/dest_miniapp` |
+| Пустой комментарий и проверка отправки | `releases/offer-comment-20261225/{VERIFIED.json,before.private.json}` на VM |
+| Бренд и названия лендов | `releases/offer-brand-20261225` и `releases/landing-label-20261225` на VM, в каждом `VERIFIED.json` и `before.private.json` |
 | Проверка и откат конструктора | `releases/offer-builder-20261225/{VERIFIED.json,before.private.json}` на VM |
 | Прокрутка над CAP и откат | `releases/20261225-cap-wheel/{image,VERIFIED.json,before.private.json}` на VM |
 | Квитанция развёртывания | [TEST_BOT_RESTORED_20261219](TEST_BOT_RESTORED_20261219.md) |
