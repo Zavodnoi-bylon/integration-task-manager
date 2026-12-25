@@ -278,6 +278,10 @@
     ["offer", "platform", "geo", "approach", "rate", "currency"].forEach((name) => {
       $(`#destination-${name}`).addEventListener("input", () => syncAutoNaming("create"));
     });
+    // Let the page or draft dialog scroll instead of stepping the focused number.
+    for (const input of [$("#cap-input"), $("#draft-cap")]) {
+      input.addEventListener("wheel", () => input.blur(), { passive: true });
+    }
     $("#cap-input").addEventListener("input", () => syncAutoNaming("create"));
     $("#destination-naming").addEventListener("input", () => markNamingManual("create"));
     $("#destination-naming-reset").addEventListener("click", () => resetAutoNaming("create"));

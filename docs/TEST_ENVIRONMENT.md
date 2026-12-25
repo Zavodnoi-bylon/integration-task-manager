@@ -1,4 +1,4 @@
-# Тестовый Task Manager — проверено 22 декабря 2026
+# Тестовый Task Manager — проверено 25 декабря 2026
 
 Единственный действующий тестовый бот — **[@experementa1_bot](https://t.me/experementa1_bot)**.
 Он работает рядом с боевыми ботами на VM1000, в отдельном Compose, с отдельной БД.
@@ -22,7 +22,7 @@
 | DB role | `task_manager_test_app`, ограниченные runtime-права, без superuser |
 | Cookie | `task_manager_test_session`, Path `/test`, Secure / HttpOnly |
 | Сети | отдельные `corporate-task-manager-test_database` и `_egress` |
-| Текущий release web | `/opt/task-manager-test/releases/20261222-postback-message` |
+| Текущий release web | `/opt/task-manager-test/releases/20261225-cap-wheel` |
 | Приватные квитанции и rollback | `/opt/task-manager-test/ops/revive-20261219` |
 
 Рабочие `activity_trial`, роли и allowlist production не подключены к тестовым
@@ -80,7 +80,8 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 Исторический `/opt/task-manager-test/source` не является текущим release или
 автоматически обновляемым checkout.
 
-- Web `dest-bot-miniapp:test-20261222-postback-message` включает копирование сообщения.
+- Web `dest-bot-miniapp:test-20261225-cap-wheel` защищает CAP от прокрутки.
+  Он собран на основе `dest-bot-miniapp:test-20261222-postback-message` с копированием сообщения.
   Предыдущий образ `dest-bot-miniapp:test-20261222-postback-copy` основан на
   `dest-bot-miniapp:test-20261219-cap-naming`, который включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
   `dest-bot-miniapp:test-20261219-inline-confirm`. В основе была production-сборка
@@ -116,6 +117,25 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 копии. Перед откатом общего Caddyfile проверить чужие изменения. Не восстанавливать
 production БД, не перезапускать боевых ботов и не поднимать старую конфигурацию8000.
 
+## Прокрутка над CAP
+
+25 декабря в тестовой Mini App обновлён только web. В новой заявке и в черновике
+при прокрутке над CAP фокус уходит с поля, а страница или окно продолжает прокручиваться.
+Ввод числа, стрелки и выбор категории работают по-прежнему. В репозитории Task Manager
+изменены `services/task-miniapp/src/dest_miniapp/web/assets/app.js` и
+`services/task-miniapp/tests/cap_wheel.test.cjs`.
+
+В изолированном Chrome до исправления значение 50 менялось на 49 или 51.
+После исправления в обоих профилях оно сохранялось при прокрутке вверх и вниз.
+Прошли 139 тестов Node и 21 проверка интерфейса Python. Повторная проверка JS
+с тестового адреса прошла для обеих форм. HTTPS health 200, анонимный запрос
+черновиков 401. Остальные 18 контейнеров без изменений. Проверка в Telegram Desktop
+и выпуск в рабочие Mini App остаются отдельными шагами.
+
+Для отката сверить текущую конфигурацию с закрытой копией выпуска, вернуть
+только образ web на `dest-bot-miniapp:test-20261222-postback-message` и
+пересоздать только тестовый web.
+
 ## Копирование постбэков
 
 22 декабря 2026 года на VM1000 обновлён только тестовый web, профиль Mephisto.
@@ -145,6 +165,7 @@ production БД, не перезапускать боевых ботов и не
 | Назначение | Файл |
 |---|---|
 | Эксплуатация | этот документ |
+| Прокрутка над CAP и откат | `releases/20261225-cap-wheel/{image,VERIFIED.json,before.private.json}` на VM |
 | Квитанция развёртывания | [TEST_BOT_RESTORED_20261219](TEST_BOT_RESTORED_20261219.md) |
 | Копирование постбэков и откат | `releases/20261222-postback-message/{image,VERIFIED.json,before.private.json}` на VM |
 | Формат CAP и проверка web | `releases/20261219-cap-naming/{image,CHECKED.json,STAGED.json}` |
