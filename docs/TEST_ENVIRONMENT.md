@@ -22,7 +22,7 @@
 | DB role | `task_manager_test_app`, ограниченные runtime-права, без superuser |
 | Cookie | `task_manager_test_session`, Path `/test`, Secure / HttpOnly |
 | Сети | отдельные `corporate-task-manager-test_database` и `_egress` |
-| Текущий release web | `/opt/task-manager-test/releases/20261225-cap-wheel` |
+| Текущий release web | `/opt/task-manager-test/releases/offer-builder-20261225` |
 | Приватные квитанции и rollback | `/opt/task-manager-test/ops/revive-20261219` |
 
 Рабочие `activity_trial`, роли и allowlist production не подключены к тестовым
@@ -80,7 +80,7 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 Исторический `/opt/task-manager-test/source` не является текущим release или
 автоматически обновляемым checkout.
 
-- Web `dest-bot-miniapp:test-20261225-cap-wheel` защищает CAP от прокрутки.
+- Web `dest-bot-miniapp:test-20261225-builder-1bd886dadb9b` добавляет конструктор и сохраняет защиту CAP.
   Он собран на основе `dest-bot-miniapp:test-20261222-postback-message` с копированием сообщения.
   Предыдущий образ `dest-bot-miniapp:test-20261222-postback-copy` основан на
   `dest-bot-miniapp:test-20261219-cap-naming`, который включает [формат CAP](MEPHISTO_CAP_NAMING_TEST_20261219.md) поверх
@@ -116,6 +116,32 @@ curl -fsS https://team-activity.wisd.me/test/healthz
 необходимости убрать только `/test/` route и восстановить тестовое меню из приватной
 копии. Перед откатом общего Caddyfile проверить чужие изменения. Не восстанавливать
 production БД, не перезапускать боевых ботов и не поднимать старую конфигурацию8000.
+
+## Конструктор Destination
+
+Включён только на тестовом web для профиля Mephisto. По умолчанию флаг
+`MEPHISTO_OFFER_BUILDER_ENABLED` выключен. Сборка `3096c69` в GitHub.
+Путь проверки — Создать → Destination → Разобрать оффер → Передать в работу.
+Проверить также открытие пересланного сообщения из черновиков.
+
+- Одна заявка содержит до 20 пронумерованных ссылок и до 50 дестов. Один ленд
+  может использоваться повторно. При разных CAP оставить верхнее поле пустым.
+- Комментарий помогает разобрать оффер. Важный комментарий виден технарю.
+  Ссылки в тексте заменяются номерами перед вызовом модели. Сервер проверяет
+  URL и параметры рекламодателя. Повторная проверка правок обходится без модели.
+- Автор новой заявки может изменить десты через историю версий. Сохранение меняет
+  текущую версию, пишет комментарий и ставит уведомление технарям в очередь.
+  Закрытая задача возвращается в работу. Устаревшую версию нельзя закрыть.
+- Интерфейс и API проверены на синтетике, в том числе на 10 GEO с одной ссылкой.
+  PostgreSQL проверена в отдельном временном контейнере без сети. Реальный разбор
+  и доставку Telegram предстоит проверить владельцу в тестовом боте.
+
+В PostgreSQL сохранены исходные `destination_results`, версии в `ticket_events.metadata`
+и текущие результаты правок в `tickets.metadata.current_destinations`. Миграций нет.
+При необходимости откатить только test web, используя `before.private.json` из
+каталога выпуска и сохранив последующие изменения конфигурации. Если уже есть
+правки, прежняя сборка покажет исходные результаты. До возврата совместимой версии
+не завершать отредактированные задачи. БД при откате не восстанавливать из копии.
 
 ## Прокрутка над CAP
 
@@ -165,6 +191,8 @@ production БД, не перезапускать боевых ботов и не
 | Назначение | Файл |
 |---|---|
 | Эксплуатация | этот документ |
+| Конструктор и история | `offer_builder.py`, `offer_revisions.py`, `web/assets/offer-builder.js` и `offer-builder.css` в `services/task-miniapp/src/dest_miniapp` |
+| Проверка и откат конструктора | `releases/offer-builder-20261225/{VERIFIED.json,before.private.json}` на VM |
 | Прокрутка над CAP и откат | `releases/20261225-cap-wheel/{image,VERIFIED.json,before.private.json}` на VM |
 | Квитанция развёртывания | [TEST_BOT_RESTORED_20261219](TEST_BOT_RESTORED_20261219.md) |
 | Копирование постбэков и откат | `releases/20261222-postback-message/{image,VERIFIED.json,before.private.json}` на VM |
